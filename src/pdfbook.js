@@ -68,7 +68,7 @@ export async function pageDiagrams(book, n) {
   const g = toGray(ctx.getImageData(0, 0, w, h).data, w, h);
   const frames = findBoards(g, w, h, { minSize: Math.round(w * 0.12) });
   const found = frames.filter((b) => checkerScore(g, w, h, b) > 0.12);
-  book.debug = { page: n, w, h, frames: frames.length, boards: found.length, url: window.__diagDebug ? canvas.toDataURL('image/png') : '' };
+
   const out = [];
   if (found.length) {
     const sn = await squareNet();
