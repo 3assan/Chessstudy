@@ -1358,7 +1358,11 @@ function renderThemes() {
   $('themeBody').innerHTML = `<h3>Appearance</h3><div class="seg">${TH.APPEARANCE.map(([id, n]) => `<button type="button" data-g="appearance" data-v="${id}" aria-pressed="${theme.appearance === id}">${n}</button>`).join('')}</div>
   <h3>App colour</h3><div class="swatches">${Object.entries(TH.APP_COLOURS).map(([id, c]) => sw('app', id, `<span class="dot" style="background:${c.felt}"></span>`, c.name)).join('')}</div>
   <h3>Board</h3><div class="swatches">${Object.entries(TH.BOARDS).map(([id, b]) => sw('board', id, `<span class="mini" style="--l:${b.light};--d:${b.dark}"></span>`, b.name)).join('')}</div>
-  <h3>Pieces</h3><div class="swatches">${Object.entries(TH.PIECES).map(([id, n]) => sw('pieces', id, `<span class="pcs">${pc(id, 'wN')}${pc(id, 'bQ')}</span>`, n)).join('')}</div>`;
+  <h3>Pieces</h3><div class="swatches" id="pieceSwatches">${Object.entries(TH.PIECES).map(([id, n]) => sw('pieces', id, `<span class="pcs">${pc(id, 'wN')}${pc(id, 'bQ')}</span>`, n)).join('')}</div>`;
+  // this copy of the app may come without the piece pictures (the copy inside Claude): say so
+  const probe = new Image();
+  probe.onerror = () => { const el = $('pieceSwatches'); if (el) el.outerHTML = '<p class="hint">Other piece sets are in the website and app versions (3assan.github.io/Chessstudy). This copy has the classic pieces only.</p>'; };
+  probe.src = TH.pieceUrl('cburnett', 'wN');
 }
 $('hdrTheme').onclick = () => { renderThemes(); $('themeSheet').hidden = false; };
 $('themeClose').onclick = () => { $('themeSheet').hidden = true; };
