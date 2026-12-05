@@ -919,7 +919,15 @@ IDB.get('lastbook').then((v) => {
   b.onclick = () => { b.hidden = true; openBook(v.file, true); };
 });
 let pageRo = null;
-pageRo = new ResizeObserver(() => { if (bk.book && !$('pane-book').hidden) { clearTimeout(pageRo.t); pageRo.t = setTimeout(() => showPage(bk.page), 200); } });
+// Redraw the page only when the viewer's width really changes. Drawing the page changes its height,
+// which can show or hide a scroll bar; reacting to that made the page redraw over and over (flicker).
+let pageW = 0;
+pageRo = new ResizeObserver((entries) => {
+  const w = Math.round(entries[0].contentRect.width);
+  if (!w || Math.abs(w - pageW) < 24) return;
+  pageW = w;
+  if (bk.book && !$('pane-book').hidden) { clearTimeout(pageRo.t); pageRo.t = setTimeout(() => showPage(bk.page), 200); }
+});
 pageRo.observe($('pageview'));
 
 // ---------------- tabs ----------------

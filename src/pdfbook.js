@@ -13,6 +13,7 @@ async function pdfjs() {
 }
 
 export async function openPdf(data) {
+  drawn = '';
   const L = await pdfjs();
   const doc = await L.getDocument({
     data,
@@ -100,11 +101,15 @@ export async function freeMemory(book) {
 }
 
 let renderTask = null;
+let drawn = '';
 export async function renderPage(book, n, canvas) {
+  const cssW = Math.round(canvas.parentElement.clientWidth || 600);
+  const key = `${n}:${Math.round(cssW / 24)}`;
+  if (key === drawn && !renderTask) return; // already showing this page at this size
   if (renderTask) { try { renderTask.cancel(); } catch (e) { /* already done */ } }
+  drawn = key;
   const page = await book.doc.getPage(n);
   const base = page.getViewport({ scale: 1 });
-  const cssW = canvas.parentElement.clientWidth || 600;
   const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
   const vp = page.getViewport({ scale: (cssW / base.width) * dpr });
   canvas.width = Math.floor(vp.width);
