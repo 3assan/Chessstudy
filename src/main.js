@@ -759,7 +759,7 @@ async function showPage(n) {
 // Diagrams on the page shown are tappable: they open their chapter, or read the page if not read yet.
 async function pageDiagramsKnown(n) {
   if (bk.diagrams && bk.diagrams.some((d) => d.page === n)) return bk.diagrams.filter((d) => d.page === n);
-  const c = bk.key && (await IDB.get(`${bk.key}:p${n}:d`));
+  const c = bk.key && (await IDB.get(`${bk.key}:v2:p${n}:d`));
   return c ? c.ds.map((d, k) => ({ ...d, local: k })) : null;
 }
 async function renderPageMarks() {
@@ -862,7 +862,7 @@ async function findGames() {
     $('bookBar').style.width = Math.round(((n - from) / (to - from + 1)) * 100) + '%';
     $('bookTxt').textContent = `Reading page ${n} of ${to}` + (diagrams.length ? ` · ${diagrams.length} diagram${diagrams.length === 1 ? '' : 's'}` : '');
     // pages already read (before a reload, or in an earlier scan) come from storage
-    const ck = `${bk.key}:p${n}:${withDiagrams ? 'd' : 't'}`;
+    const ck = `${bk.key}:v2:p${n}:${withDiagrams ? "d" : "t"}`;
     const cached = await IDB.get(ck);
     let ds = [];
     let text = '';

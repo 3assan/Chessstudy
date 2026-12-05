@@ -28,6 +28,11 @@ export function linesFromItems(items) {
  * column, or after that column's last line. diagrams: [{ id, x0, x1, y0, y1 }] in PDF points.
  */
 export function textWithDiagrams(lines, diagrams = []) {
+  // drop the running head ("14  Family One – d4 and ...d5", "Chapter 1 – The Isolani  15"): the top line with a page number
+  if (lines.length > 3) {
+    const top = lines.reduce((a, l) => (l.y > a.y ? l : a), lines[0]);
+    if (/^\s*\d(?: ?\d){0,2}\s+\D|\D\s+\d(?: ?\d){0,2}\s*$/.test(top.text) && top.text.length < 90) lines = lines.filter((l) => l !== top);
+  }
   const marks = new Map();
   for (const d of diagrams) {
     const inCol = (l) => l.x1 > d.x0 && l.x0 < d.x1;

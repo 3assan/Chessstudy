@@ -86,8 +86,9 @@ function tokenize(pages) {
 }
 
 function splitSuffix(w) {
-  const m = w.match(/^(.*?)([!?]{1,2})?([,;:.]*)$/);
-  return { core: m[1], nag: m[2] ? MOVE_NAG[m[2]] : 0 };
+  // move, then ! ? marks, then an evaluation sign glued on ("Qg6!+-", "Rd1±"), then punctuation
+  const m = w.match(/^(.*?)([!?]{1,2})?(\+-|-\+|\+=|=\+|\+\/-|-\/\+|[±∓⩲⩱=∞]|(?<=[!?])\+)?([,;:.]*)$/);
+  return { core: m[1], nag: m[2] ? MOVE_NAG[m[2]] : 0, pos: m[3] ? POS_NAG[m[3] === '+' ? '+-' : m[3]] || 0 : 0 };
 }
 const isSymbol = (c) => /[^\x21-\x7E]/.test(c);
 function toSan(core, map) {
@@ -175,13 +176,14 @@ function readPass(pages, opts) {
   let text = [];
   let total = 0;
   let noisyMoves = 0;
+  let lost = false; // a printed move could not be placed: the notes that follow are about another position
 
   const flushText = (node) => {
     const t = text.join(' ').replace(/\n/g, '')
-      .replace(/(?:\b[a-h]\b\s*){5,}/g, ' ').replace(/(?:\b[1-8]\b\s*){5,}/g, ' ') // a diagram's coordinates
+      .replace(/(?:\b[a-h]\b\s*){3,}/g, ' ').replace(/(?:\b[1-8]\b\s*){5,}/g, ' ') // a diagram's coordinates
       .replace(/\s+/g, ' ').replace(/\s+([,.;:!?)])/g, '$1').trim();
     text = [];
-    if (!t || !node) return t;
+    if (!t || !node || lost) return t; // notes after a move that could not be placed belong to no position we know
     const clipped = t.length > 1500 ? '… ' + t.slice(-1500) : t;
     node.comment = node.comment ? node.comment + ' ' + clipped : clipped;
     return t;
@@ -305,6 +307,25 @@ function readPass(pages, opts) {
     } else if (parsed.wild) { v[pick.san[0]] = (v[pick.san[0]] || 0) + 1; votes.set(parsed.wild, v); }
     return pick.san;
   };
+  // the last move printed before token `at` (same page area): { cands, black, n } or null
+  const lastMoveBefore = (at) => {
+    let numJ = -1;
+    for (let j = at - 1; j >= 0 && j > at - 80 && !toks[j].diag; j--) if (NUM_RE.test(toks[j].w)) { numJ = j; break; }
+    if (numJ < 0) return null;
+    const nm = toks[numJ].w.match(NUM_RE);
+    let black = nm[2] !== '.';
+    let n = +nm[1];
+    let last = null;
+    for (let k = numJ + 1; k < at; k++) {
+      const r = readTok(k, k === numJ + 1);
+      if (!r) { if (last) break; continue; }
+      last = { cands: r.cands, black, n };
+      if (black) n++;
+      black = !black;
+      k += r.used - 1;
+    }
+    return last;
+  };
   // A diagram: either it shows the position the game has reached (fine), or a new line starts from it.
   const diagStats = { total: 0, inGame: 0, fragments: 0, unreadable: 0 };
   const onDiagram = (d, page, at) => {
@@ -324,6 +345,26 @@ function readPass(pages, opts) {
     }
     const readings = [[side, moveNo], side === 'w' ? ['b', moveNo] : ['w', moveNo + 1]];
     let fen = null, bestScore = -1e9;
+    // Books usually print a diagram right after a move and show the position after it. If the last move
+    // printed before the diagram has its piece standing on its square in the diagram, trust that.
+    const pm = lastMoveBefore(at);
+    if (pm) {
+      const ex = d.placement.split('/').map((r) => r.replace(/\d/g, (x) => '.'.repeat(+x))).join('');
+      const fits = pm.cands.some((c) => {
+        const m = c.replace(/[+#]$/, '').match(/([a-h])([1-8])(=?[QRBN])?$/);
+        if (!m) return false;
+        const pc = ex[(8 - +m[2]) * 8 + 'abcdefgh'.indexOf(m[1])];
+        if (!pc || pc === '.') return false;
+        if ((pc === pc.toUpperCase()) !== !pm.black) return false;
+        if (/^O-O/.test(c)) return false;
+        const role = m[3] ? m[3].slice(-1) : c[0] === '*' ? null : /^[KQRBN]/.test(c) ? c[0] : 'P';
+        return !role || pc.toUpperCase() === role;
+      });
+      if (fits) {
+        const f = T.fenFromPlacement(d.placement, pm.black ? 'w' : 'b', pm.black ? pm.n + 1 : pm.n);
+        if (f) { fen = f; bestScore = 1e9; }
+      }
+    }
     for (const [sd, mn] of readings) {
       const f = T.fenFromPlacement(d.placement, sd, mn);
       if (!f) continue;
@@ -333,6 +374,8 @@ function readPass(pages, opts) {
     }
     if (!fen) { d.used = 'unreadable'; diagStats.unreadable++; return; }
     if (g && cursor) flushText(cursor);
+    text = [];
+    lost = false;
     const prev = g;
     const tree = T.newTree(fen, prev ? { White: prev.tree.headers.White, Black: prev.tree.headers.Black, Site: prev.tree.headers.Site, Date: prev.tree.headers.Date } : {});
     tree.headers.Event = `Diagram, page ${page}`;
@@ -407,6 +450,7 @@ function readPass(pages, opts) {
       else from = g.tree.root;
     }
     if (!child) {
+      if (pendingNum && g && depth === 0 && !lost) { flushText(cursor); lost = true; }
       if (opts.debug && pendingNum && g) opts.debug(`p${page} cannot place ${pendingNum.n}${pendingNum.black ? '...' : '.'} ${w} [${parsed.cands.join(',')}] cursor ply ${cursor && cursor.ply} | ` + toks.slice(i + 1, i + 12).map((t) => t.w).join(' '));
     if (parsed.wild && !parsed.wild.startsWith('scan:')) unknown.set(parsed.wild, (unknown.get(parsed.wild) || 0) + 1);
     if (pendingNum && target > 0 && !g) fragments.push({ page, text: `${pendingNum.n}${pendingNum.black ? '...' : '.'} ${core}` });
@@ -416,10 +460,13 @@ function readPass(pages, opts) {
       lastWasMove = false;
       continue;
     }
+    if (lost) { text = []; lost = false; }
     flushText(cursor === from || !from ? from : cursor);
     i += parsed.used - 1;
     if (parsed.noisy) noisyMoves++;
     if (nag && !child.nags.includes(nag)) child.nags.push(nag);
+    const posNag = splitSuffix(w).pos;
+    if (posNag && !child.nags.includes(posNag)) child.nags.push(posNag);
     cursor = child;
     g.moves++;
     g.lastPage = page;
