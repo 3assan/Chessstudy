@@ -1,0 +1,21 @@
+{
+  "name": "fianchetto",
+  "version": "0.1.0",
+  "description": "Open-source chess study app: PGN, Stockfish analysis, game review, studies",
+  "scripts": {
+    "test": "node test/tree.test.mjs",
+    "build": "node build.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "GPL-3.0-or-later",
+  "dependencies": {
+    "chessground": "^9.2.1",
+    "chessops": "^0.15.2",
+    "stockfish": "^17.1.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  },
+  "type": "module"
+}
