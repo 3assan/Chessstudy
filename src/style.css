@@ -174,3 +174,9 @@ footer a{color:inherit}
 .pagemarks{position:absolute;left:0;top:0;pointer-events:none}
 .pmark{position:absolute;pointer-events:auto;border:3px solid rgba(47,143,78,.85);border-radius:4px;background:rgba(47,143,78,.08);cursor:pointer;padding:0;min-height:0}
 .pmark:hover,.pmark:focus-visible{background:rgba(47,143,78,.22)}
+.askrow input{flex:1;min-width:0}
+.aiout{margin-top:10px;padding:12px 14px;border-radius:10px;background:var(--chip);font-size:15px;line-height:1.6}
+.aiout p{margin:0 0 .6em}.aiout p:last-child{margin:0}
+.aiout.rtl{direction:rtl;text-align:right}
+.aiout .err{color:var(--accent)}
+.fld{display:grid;gap:4px;font-size:13px;color:var(--muted);font-weight:700;margin:8px 0}

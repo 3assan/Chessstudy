@@ -86,6 +86,30 @@
         </div>
       </div>
 
+      <h3>Explain</h3>
+      <div class="row">
+        <button class="btn primary" type="button" id="btnExplainPos">Explain this position</button>
+        <button class="btn" type="button" id="btnExplainMove">Why this move?</button>
+        <select id="aiLang" aria-label="Answer language"><option value="English">English</option><option value="Arabic">العربية</option></select>
+      </div>
+      <form class="row askrow" id="aiForm" style="margin-top:8px">
+        <input type="text" id="aiQ" placeholder="Ask about this position…" aria-label="Your question">
+        <button class="btn" type="submit" id="btnAsk">Ask</button>
+      </form>
+      <div class="aiout" id="aiOut" hidden></div>
+      <div class="row" id="aiActions" hidden style="margin-top:6px">
+        <button class="btn small" type="button" id="aiSave">Add to the comment</button>
+        <button class="btn small" type="button" id="aiStop" hidden>Stop</button>
+      </div>
+      <p class="hint" id="aiNote">Explanations use Stockfish's analysis and the book's notes, and the AI checks every variation on the board before writing it.</p>
+      <details id="aiSettings" hidden>
+        <summary>AI settings</summary>
+        <p class="hint">Outside Claude, explanations use your own Anthropic API key. It is stored only in this browser and sent only to api.anthropic.com.</p>
+        <label class="fld">API key<input type="password" id="aiKey" autocomplete="off" placeholder="sk-ant-…"></label>
+        <label class="fld">Model<input type="text" id="aiModel" placeholder="claude-sonnet-5-5"></label>
+        <button class="btn small" type="button" id="aiSaveKey">Save</button>
+      </details>
+
       <h3>Game review</h3>
       <div class="row">
         <button class="btn primary" type="button" id="btnReview">Review game</button>

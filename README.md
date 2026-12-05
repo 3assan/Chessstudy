@@ -26,6 +26,11 @@ Windows and macOS.
 - **Scanned books**: PDFs that are scans with a machine-read text layer (common for older books) are
   read too: misread move numbers, squares and piece symbols are decoded using chess legality, the
   symbols each book's scan uses for each piece are learned per book, and the diagrams resynchronise the text.
+- **Explain** (Analysis tab): "Explain this position", "Why this move?" or ask your own question, in English
+  or Arabic. The AI gets the position, the moves, Stockfish's best lines and the book's notes, and has two
+  tools that run on your device: `check_line` (legality of a variation) and `evaluate` (Stockfish), so it
+  checks every variation before writing it. Inside Claude it uses Claude directly; elsewhere it uses your
+  own Anthropic API key, stored only in your browser. An answer can be added to the move's comment.
 - **Studies**: many studies, each with chapters; edit names and game headers; copy or download PGN. Saved in the browser (localStorage) as PGN.
 
 Keyboard: ← → move, ↑ ↓ start/end, `f` flip, `e` engine on/off.
@@ -51,6 +56,7 @@ npx serve dist     # any static server works; open http://localhost:3000
 | `src/pdfbook.js` | Opens PDFs, page text, page images, diagram reading (pdf.js, loaded on demand) |
 | `src/pagetext.js` | Text lines in reading order, with markers where diagrams stand |
 | `src/diagram.js` | Finds board frames in a page image, cuts squares, rule-aware board decoding |
+| `src/ai.js` | Asks an AI model (Claude in the artifact, or your API key) with on-device tools |
 | `src/squarenet.js` | The square classifier (plain JavaScript forward pass) |
 | `models/squarenet.json` | Trained weights (int8) |
 | `tools/train/` | Training data generator (Lichess piece sets, print-like hatching and scan noise) and trainer (PyTorch) |
@@ -64,7 +70,7 @@ npx serve dist     # any static server works; open http://localhost:3000
 2. **Done**: PDF books with a text layer: notation to chapters, figurine fonts, read-along page links.
 3. **Done (first version)**: diagram reading and scanned books with a text layer.
 4. **Next**: better accuracy on noisy scans; OCR for scans with no text layer at all; boards printed without a frame.
-5. **Explanations**: an AI model explains a position or move, grounded in Stockfish lines so it does not invent moves.
+5. **Done (first version)**: explanations grounded in Stockfish and legality checks.
 6. **Apps**: Capacitor for Android and iPhone, Tauri for Windows and macOS, all from this codebase. Native multi-threaded Stockfish on desktop.
 7. **Sync**: optional account to keep studies on every device.
 

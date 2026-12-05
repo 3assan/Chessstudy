@@ -10,6 +10,7 @@ import { winPct, evalText, classify, summarize, KINDS } from './review.js';
 import { SAMPLE_PGN } from './sample.js';
 import { parseBook, LANGS } from './notation.js';
 import * as IDB from './idb.js';
+import * as AI from './ai.js';
 
 const $ = (id) => document.getElementById(id);
 const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -111,6 +112,7 @@ function setNode(n) {
   renderAnnot();
   renderEvalBar();
   drawGraph();
+  renderAiFor(n);
   if (st.engineOn && !st.reviewing) analyse();
 }
 const go = {
@@ -408,6 +410,161 @@ function renderEvalBar() {
   bar.classList.toggle('flip', st.orientation === 'black');
   bar.firstElementChild.style.height = (ev ? winPct(ev) : 50) + '%';
   bar.title = ev ? 'Evaluation ' + evalText(ev) : 'Evaluation';
+}
+
+// ---------------- explanations ----------------
+const evText = (L) => evalText({ cp: L.cp, mate: L.mate });
+async function engineLines(fen, multipv = 3, depth = 16) {
+  await engine.init();
+  const res = await engine.search(fen, { multipv, depth });
+  return Object.keys(res.lines || {}).map(Number).sort((a, b) => a - b).map((k) => res.lines[k]).filter(Boolean);
+}
+function lineSan(fen, L, max = 10) {
+  return T.uciLineToSan(fen, L.pv, max).map((m, i) => {
+    const mp = m.ply - 1;
+    return (mp % 2 === 0 ? `${mp / 2 + 1}.` : i === 0 ? `${Math.floor(mp / 2) + 1}...` : '') + m.san;
+  }).join(' ');
+}
+function materialText(fen) {
+  const v = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+  let w = 0, b = 0;
+  for (const c of fen.split(' ')[0]) { const k = c.toLowerCase(); if (v[k]) { if (c === k) b += v[k]; else w += v[k]; } }
+  return `material: White ${w}, Black ${b}`;
+}
+// Tools the model can call; they run on this device.
+const aiTools = [
+  {
+    name: 'check_line',
+    description: 'Check that a sequence of moves in SAN is legal from a position (FEN). Returns how many are legal, the moves as played, and the final FEN. Use it before writing any variation.',
+    inputSchema: { type: 'object', properties: { fen: { type: 'string' }, moves: { type: 'array', items: { type: 'string' } } }, required: ['fen', 'moves'] },
+    execute: ({ fen, moves }) => {
+      let f = fen;
+      const played = [];
+      for (const m of moves || []) {
+        const r = T.sanPlayFen(f, String(m));
+        if (!r) return { legal: played.length, played, stoppedAt: m, error: `${m} is not legal here`, fen: f };
+        played.push(r.san); f = r.fen;
+      }
+      return { legal: played.length, played, fen: f };
+    },
+  },
+  {
+    name: 'evaluate',
+    description: 'Stockfish evaluation of a position (FEN): score from White\'s point of view in pawns or mate, and the best line in SAN.',
+    inputSchema: { type: 'object', properties: { fen: { type: 'string' } }, required: ['fen'] },
+    execute: async ({ fen }) => {
+      try { T.posFromFen(fen); } catch (e) { return { error: 'not a legal FEN' }; }
+      const ls = await engineLines(fen, 1, 14);
+      return ls[0] ? { score: evText(ls[0]), bestLine: lineSan(fen, ls[0], 8) } : { error: 'no result (game over?)' };
+    },
+  },
+];
+async function positionBrief(node) {
+  const pos = T.posOf(node);
+  const h = st.tree.headers;
+  const path = T.pathTo(node).slice(1);
+  const hist = path.slice(-24).map((n, i) => (T.moveNumber(n, i === 0) + n.san).trim()).join(' ');
+  const out = [];
+  const who = h.White && h.White !== '?' ? `${h.White} vs ${h.Black || '?'}${h.Event && h.Event !== '?' ? ', ' + h.Event : ''}` : '';
+  if (who) out.push(`Game: ${who}`);
+  out.push(`Position (FEN): ${node.fen}`);
+  out.push(`Side to move: ${pos.turn === 'white' ? 'White' : 'Black'}; ${materialText(node.fen)}${pos.isCheck() ? '; in check' : ''}`);
+  if (hist) out.push(`Moves leading here${path.length > 24 ? ' (last 24)' : ''}: ${hist}`);
+  else if (st.tree.root.fen !== T.INITIAL_FEN) out.push('This is the starting position of the chapter (from a diagram or a set-up position).');
+  if (pos.isEnd()) out.push(pos.isCheckmate() ? 'The side to move is checkmated.' : 'The game is over (stalemate or draw by material).');
+  else {
+    $('aiNote').textContent = 'Asking Stockfish…';
+    const ls = await engineLines(node.fen, 3, 16);
+    if (ls.length) out.push('Stockfish (depth 16), best lines for the side to move:\n' + ls.map((L, i) => `  ${i + 1}. [${evText(L)}] ${lineSan(node.fen, L)}`).join('\n'));
+  }
+  const notes = [st.tree.root.comment && node !== st.tree.root ? `Chapter introduction: ${st.tree.root.comment}` : '', node.parent && node.parent.comment ? `Note before the last move: ${node.parent.comment}` : '', node.comment ? `Note on this position: ${node.comment}` : ''].filter(Boolean);
+  if (notes.length) out.push('Notes from the book (they may contain scanning errors):\n' + notes.map((x) => '  ' + x.slice(0, 900)).join('\n'));
+  return out.join('\n');
+}
+const AI_RULES = (lang) => `You are a strong chess coach explaining a position to a club player.
+Rules:
+- Use only the facts given here and what the tools return. Every concrete variation you write must first be checked with check_line from the right FEN; never write a move sequence you have not checked. Use evaluate if you need the engine's view of another position.
+- Use standard algebraic notation (Nf3, exd5, O-O) and move numbers.
+- Explain plans, ideas, pawn structure, piece activity and threats in plain words; say what the engine's evaluation means in practice.
+- If a book note looks garbled by scanning, ignore it rather than guess.
+- Be concise: about 120-220 words, short paragraphs, no headings, no tables.
+- Write the answer in ${lang}${lang === 'Arabic' ? ', keeping chess moves in standard algebraic notation' : ''}.`;
+
+let aiCtrl = null;
+async function runExplain(kind, question = '') {
+  const node = st.cur;
+  const out = $('aiOut');
+  const lang = $('aiLang').value;
+  out.hidden = false;
+  out.classList.toggle('rtl', lang === 'Arabic');
+  out.textContent = 'Thinking…';
+  $('aiActions').hidden = false;
+  $('aiSave').hidden = true;
+  $('aiStop').hidden = false;
+  if (aiCtrl) aiCtrl.abort();
+  aiCtrl = new AbortController();
+  const ctrl = aiCtrl;
+  const wasOn = st.engineOn;
+  if (wasOn) engine.stop();
+  try {
+    const mode = await AI.available();
+    if (!mode) { showAiSetup(); out.innerHTML = '<p class="err">To get explanations here, add your Anthropic API key in AI settings below.</p>'; $('aiStop').hidden = true; return; }
+    const brief = await positionBrief(node);
+    if (ctrl.signal.aborted || st.cur !== node) return;
+    $('aiNote').textContent = 'Writing the explanation…';
+    let task;
+    if (kind === 'move' && node.parent) {
+      const prevLines = await engineLines(node.parent.fen, 3, 16);
+      const r = node.review;
+      task = `Explain the move just played, ${T.moveNumber(node, true).trim()} ${node.san}: what it does, its idea, and how it compares with the alternatives.
+Position before the move (FEN): ${node.parent.fen}
+Stockfish before the move:\n${prevLines.map((L, i) => `  ${i + 1}. [${evText(L)}] ${lineSan(node.parent.fen, L)}`).join('\n')}
+${r && r.kind ? `Game review marked this move as a ${r.kind} (win chance lost: ${Math.round(r.loss)}%).` : ''}`;
+    } else if (kind === 'ask') {
+      task = `Answer this question about the position: ${question}`;
+    } else {
+      task = 'Explain this position: who stands better and why, the key features (structure, weaknesses, piece activity, king safety), and the main plans for both sides. Mention the best move and its idea.';
+    }
+    const prompt = `${AI_RULES(lang)}\n\n${brief}\n\nTask: ${task}`;
+    const text = await AI.ask(prompt, { tools: aiTools, signal: ctrl.signal, onText: (t) => { if (aiCtrl === ctrl) renderAi(t); } });
+    if (aiCtrl !== ctrl) return;
+    renderAi(text);
+    node.ai = text;
+    $('aiSave').hidden = false;
+    $('aiNote').textContent = mode === 'claude' ? 'Answer by Claude, checked against Stockfish and the rules on this device.' : 'Answer from your API key, checked against Stockfish and the rules on this device.';
+  } catch (e) {
+    if (ctrl.signal.aborted) return;
+    const msg = e && e.code === 'not_granted' ? 'Claude was not allowed to answer from this page.' : e && e.code === 'rate_limited' ? 'Too many questions just now: wait a minute and try again.' : (e && e.message) || 'Something went wrong.';
+    out.innerHTML = `<p class="err">${escHtml(msg)}</p>`;
+    if (e && e.code === 'no_key') showAiSetup();
+  } finally {
+    if (aiCtrl === ctrl) { $('aiStop').hidden = true; aiCtrl = null; }
+    if (wasOn && st.engineOn && st.cur === node) analyse();
+  }
+}
+function renderAi(t) {
+  const html = escHtml(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').split(/\n{2,}/).map((p) => `<p>${p.replace(/\n/g, '<br>')}</p>`).join('');
+  $('aiOut').innerHTML = html || '<p>…</p>';
+}
+function showAiSetup() {
+  const d = $('aiSettings');
+  d.hidden = false; d.open = true;
+  const s = AI.settings();
+  $('aiKey').value = s.apiKey || '';
+  $('aiModel').value = s.model || '';
+}
+$('btnExplainPos').onclick = () => runExplain('position');
+$('btnExplainMove').onclick = () => runExplain('move');
+$('aiForm').addEventListener('submit', (e) => { e.preventDefault(); const q = $('aiQ').value.trim(); if (q) runExplain('ask', q); });
+$('aiStop').onclick = () => { if (aiCtrl) aiCtrl.abort(); aiCtrl = null; $('aiStop').hidden = true; $('aiOut').innerHTML += '<p class="err">Stopped.</p>'; };
+$('aiSave').onclick = () => { const n = st.cur; if (!n.ai) return; n.comment = (n.comment ? n.comment + ' ' : '') + n.ai.replace(/\*\*/g, '').replace(/\s+/g, ' ').trim(); renderAnnot(); renderMoves(); persist(); $('aiSave').hidden = true; };
+$('aiSaveKey').onclick = () => { AI.saveSettings({ apiKey: $('aiKey').value.trim(), model: $('aiModel').value.trim() }); $('aiNote').textContent = 'Saved on this device.'; };
+AI.available().then((m) => { if (m !== 'claude') $('aiSettings').hidden = false; });
+function renderAiFor(node) {
+  $('btnExplainMove').disabled = !node.parent;
+  if (aiCtrl) return;
+  if (node.ai) { $('aiOut').hidden = false; renderAi(node.ai); $('aiActions').hidden = false; $('aiSave').hidden = false; }
+  else { $('aiOut').hidden = true; $('aiActions').hidden = true; }
 }
 
 // ---------------- game review ----------------
