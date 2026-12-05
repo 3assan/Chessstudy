@@ -1354,7 +1354,7 @@ let theme = TH.load();
 TH.apply(theme);
 function renderThemes() {
   const sw = (group, id, inner, name) => `<button type="button" class="sw" data-g="${group}" data-v="${id}" aria-pressed="${theme[group] === id}">${inner}<span>${escHtml(name)}</span></button>`;
-  const pc = (set, code) => `<img alt="" src="${TH.pieceUrl(set, code)}">`;
+  const pc = (set, code) => `<img alt="" src="${TH.pieceUrl(set, code)}" onerror="this.closest('.sw').hidden=true">`;
   $('themeBody').innerHTML = `<h3>Appearance</h3><div class="seg">${TH.APPEARANCE.map(([id, n]) => `<button type="button" data-g="appearance" data-v="${id}" aria-pressed="${theme.appearance === id}">${n}</button>`).join('')}</div>
   <h3>App colour</h3><div class="swatches">${Object.entries(TH.APP_COLOURS).map(([id, c]) => sw('app', id, `<span class="dot" style="background:${c.felt}"></span>`, c.name)).join('')}</div>
   <h3>Board</h3><div class="swatches">${Object.entries(TH.BOARDS).map(([id, b]) => sw('board', id, `<span class="mini" style="--l:${b.light};--d:${b.dark}"></span>`, b.name)).join('')}</div>

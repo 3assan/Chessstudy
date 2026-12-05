@@ -42,4 +42,9 @@ export function apply(t) {
   let el = document.getElementById('pieceTheme');
   if (!el) { el = document.createElement('style'); el.id = 'pieceTheme'; document.head.appendChild(el); }
   el.textContent = css;
+  if (css) { // a copy of the app without the piece files: fall back to the built-in set
+    const img = new Image();
+    img.onerror = () => { if (el.textContent === css) el.textContent = ''; };
+    img.src = pieceUrl(t.pieces, 'wN');
+  }
 }
