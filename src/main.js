@@ -6,7 +6,7 @@ import { chessgroundDests } from 'chessops/compat';
 import * as T from './tree.js';
 import { Engine } from './engine.js';
 import * as S from './storage.js';
-import { winPct, evalText, classify, summarize, KINDS, GOOD, BAD, MARKED, ORDER, badgeSvg } from './review.js';
+import { winPct, evalText, classify, summarize, KINDS, GOOD, BAD, MARKED, ORDER, badgeSvg, nagBadgeSvg } from './review.js';
 import * as OB from './openings.js';
 import { SAMPLE_PGN } from './sample.js';
 import { parseBook, LANGS } from './notation.js';
@@ -104,10 +104,12 @@ function syncBoard() {
 
 function drawAutoShapes() {
   const shapes = [];
-  const r = st.cur && st.cur.review;
-  if (r && r.kind && st.cur.uci) { // the review's mark on the square the move went to
-    shapes.push({ orig: st.cur.uci.slice(2, 4), customSvg: { html: `<g transform="translate(58,1) scale(.42)">${badgeSvg(r.kind)}</g>` } });
-  }
+  const n = st.cur;
+  const r = n && n.review;
+  const nag = n && n.nags.find((g) => T.MOVE_NAGS.includes(g));
+  // on the square the move went to: your own annotation (!, ?, !!…) if you added one, else the review's mark
+  const mark = nag ? nagBadgeSvg(nag) : r && r.kind ? badgeSvg(r.kind) : '';
+  if (mark && n.uci) shapes.push({ orig: n.uci.slice(2, 4), customSvg: { html: `<g transform="translate(58,1) scale(.42)">${mark}</g>` } });
   if (st.engineOn) {
     const ks = Object.keys(st.lines).map(Number).sort((a, b) => a - b);
     ks.forEach((k, i) => {
@@ -232,6 +234,7 @@ $('nags').addEventListener('click', (e) => {
   n.nags.sort((a, b2) => a - b2);
   renderAnnot();
   renderMoves();
+  drawAutoShapes();
   persist();
 });
 $('comment').addEventListener('input', (e) => {

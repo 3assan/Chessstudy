@@ -30,6 +30,13 @@ export const KINDS = {
   miss: { nag: 2, label: 'Miss', sym: 'x', color: '#ee6b55' },
   blunder: { nag: 4, label: 'Blunder', sym: '??', color: '#e2412d', min: 15 },
 };
+// the look of a move annotation added by hand (!, ?, !!, ??, !?, ?!), using the review's colours
+const NAG_KIND = { 1: 'great', 2: 'mistake', 3: 'brilliant', 4: 'blunder', 6: 'inaccuracy' };
+const INTERESTING = { label: 'Interesting', sym: '!?', color: '#d36fb0' };
+export function nagBadgeSvg(nag) {
+  if (nag === 5) return badgeSvg(null, INTERESTING);
+  return NAG_KIND[nag] ? badgeSvg(NAG_KIND[nag]) : '';
+}
 export const ORDER = Object.keys(KINDS);
 export const GOOD = ['brilliant', 'great'];
 export const BAD = ['inaccuracy', 'mistake', 'miss', 'blunder'];
@@ -37,8 +44,8 @@ export const BAD = ['inaccuracy', 'mistake', 'miss', 'blunder'];
 export const MARKED = [...GOOD, ...BAD];
 
 /** A round badge for a kind, drawn in a 100×100 box (for SVG). */
-export function badgeSvg(kind) {
-  const k = KINDS[kind];
+export function badgeSvg(kind, style) {
+  const k = style || KINDS[kind];
   const W = 'fill="#fff"';
   const glyph = {
     book: `<path ${W} d="M27 32c8-3 16-3 23 2v38c-7-5-15-5-23-2zM73 32c-8-3-16-3-23 2v38c7-5 15-5 23-2z"/>`,
