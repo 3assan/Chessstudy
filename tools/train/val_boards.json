@@ -1,0 +1,42 @@
+[
+ {
+  "page": 375,
+  "file": "p-375.png",
+  "x": 496,
+  "y": 239,
+  "size": 290,
+  "fen": "r1r3k1/1q2nppp/4p1b1/pp1pP3/6P1/2P2P2/PP2NB1P/2RQR1K1"
+ },
+ {
+  "page": 162,
+  "file": "p-162.png",
+  "x": 495,
+  "y": 575,
+  "size": 290,
+  "fen": "3q1rk1/1p2nppp/p1rpb3/4p1b1/4P3/1NPQN3/PP2BPPP/3R1RK1"
+ },
+ {
+  "page": 431,
+  "file": "p-431.png",
+  "x": 98,
+  "y": 753,
+  "size": 291,
+  "fen": "1rq2rk1/1pp2p2/p1np1bp1/7p/2P1PP2/6PP/PP3QB1/2BRR2K"
+ },
+ {
+  "page": 221,
+  "file": "p-221.png",
+  "x": 88,
+  "y": 768,
+  "size": 290,
+  "fen": "5rk1/1p5p/2bpp1p1/p1n4r/2PB3q/1P3P2/P1RQN1P1/1R3BK1"
+ },
+ {
+  "page": 16,
+  "file": "p-016.png",
+  "x": 521,
+  "y": 187,
+  "size": 242,
+  "fen": "5rk1/1b3Np1/p1n3p1/1p6/8/P7/BP3PPP/4R1K1"
+ }
+]

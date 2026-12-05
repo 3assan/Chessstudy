@@ -161,3 +161,12 @@ footer a{color:inherit}
 .symmap .sym{font-size:22px;min-width:1.5em;text-align:center}
 .booklink{margin:8px 0 0 22px;font-size:14px}
 .booklink button{background:none;border:0;padding:0;font-weight:700;color:var(--good);text-decoration:underline}
+.check{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:15px;min-height:40px}
+.check input{width:20px;height:20px}
+.dthumb{width:44px;height:44px;border-radius:4px;flex:none;border:1px solid var(--line);background:#fff}
+.editor{margin:10px 0 0 22px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.palette{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.palette button{aspect-ratio:1;border-radius:8px;border:1px solid var(--line);background:var(--sq-light);position:relative;padding:0;min-height:40px}
+.palette button[aria-pressed=true]{outline:3px solid var(--accent);outline-offset:1px}
+.palette piece{position:absolute;inset:6%;width:88%;height:88%;transform:none}
+.palette .erase{font-weight:800;font-size:20px;color:var(--accent)}

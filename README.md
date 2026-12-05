@@ -18,6 +18,14 @@ Windows and macOS.
   Works with English, German, French, Spanish/Italian and Dutch notation (auto-detected), Unicode figurines,
   and figurine fonts the PDF does not name: the piece is worked out from the legal moves, the printed `+`/`#`,
   and look-ahead over the following moves.
+- **Diagrams in PDF books**: every page is looked at, board diagrams are found and read square by square
+  by a small neural network that runs in the app (offline). A diagram either confirms the position the
+  game has reached, or starts a new chapter from that position, so lines that begin with a diagram
+  (fragments, exercises) are kept. Side to move comes from the next printed move number, checked against
+  the moves that follow. Misread squares can be fixed with **Edit position**.
+- **Scanned books**: PDFs that are scans with a machine-read text layer (common for older books) are
+  read too: misread move numbers, squares and piece symbols are decoded using chess legality, the
+  symbols each book's scan uses for each piece are learned per book, and the diagrams resynchronise the text.
 - **Studies**: many studies, each with chapters; edit names and game headers; copy or download PGN. Saved in the browser (localStorage) as PGN.
 
 Keyboard: ← → move, ↑ ↓ start/end, `f` flip, `e` engine on/off.
@@ -40,7 +48,13 @@ npx serve dist     # any static server works; open http://localhost:3000
 | `src/review.js` | Win-chance model, move classification, accuracy |
 | `src/storage.js` | Studies on the device |
 | `src/notation.js` | Reads chess notation out of book text and builds game trees |
-| `src/pdfbook.js` | Opens PDFs, extracts page text, draws pages (pdf.js, loaded on demand) |
+| `src/pdfbook.js` | Opens PDFs, page text, page images, diagram reading (pdf.js, loaded on demand) |
+| `src/pagetext.js` | Text lines in reading order, with markers where diagrams stand |
+| `src/diagram.js` | Finds board frames in a page image, cuts squares, rule-aware board decoding |
+| `src/squarenet.js` | The square classifier (plain JavaScript forward pass) |
+| `models/squarenet.json` | Trained weights (int8) |
+| `tools/train/` | Training data generator (Lichess piece sets, print-like hatching and scan noise) and trainer (PyTorch) |
+| `tools/eval_diagrams.mjs`, `tools/book_pipeline.mjs` | Measure the diagram reader and run the whole book reader in Node |
 | `src/main.js` | UI (board via chessground) |
 | `build.mjs` | esbuild bundle + copies the engine files |
 
@@ -48,8 +62,8 @@ npx serve dist     # any static server works; open http://localhost:3000
 
 1. **Done**: web MVP (PGN, analysis, review, studies).
 2. **Done**: PDF books with a text layer: notation to chapters, figurine fonts, read-along page links.
-3. **Diagram recognition**: detect board diagrams in PDF pages and convert them to FEN, so lines that start from a diagram can be placed.
-4. **Scanned books**: text recognition (OCR) for PDFs that are photos of pages.
+3. **Done (first version)**: diagram reading and scanned books with a text layer.
+4. **Next**: better accuracy on noisy scans; OCR for scans with no text layer at all; boards printed without a frame.
 5. **Explanations**: an AI model explains a position or move, grounded in Stockfish lines so it does not invent moves.
 6. **Apps**: Capacitor for Android and iPhone, Tauri for Windows and macOS, all from this codebase. Native multi-threaded Stockfish on desktop.
 7. **Sync**: optional account to keep studies on every device.
@@ -62,3 +76,16 @@ GPL-3.0-or-later. Built on [Stockfish](https://github.com/official-stockfish/Sto
 [chessground](https://github.com/lichess-org/chessground) (both GPL-3.0) and
 [pdf.js](https://github.com/mozilla/pdf.js) (Apache-2.0).
 Piece set: cburnett. Sample game: Morphy vs Duke Karl / Count Isouard, Paris 1858 (public domain).
+
+## Retraining the diagram model
+
+```bash
+pip install torch cairosvg numpy pillow
+git clone --depth 1 --filter=blob:none --sparse https://github.com/lichess-org/lila && (cd lila && git sparse-checkout set public/piece)
+python3 tools/train/make_data.py lila/public/piece 100000 d1.npz 1
+python3 tools/train/make_data.py lila/public/piece 100000 d2.npz 2
+python3 tools/train/train.py d1.npz d2.npz model.json
+node tools/pack_model.mjs model.json models/squarenet.json
+```
+
+The model never sees a real book while training: it learns from generated squares only.

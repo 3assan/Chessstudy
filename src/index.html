@@ -33,6 +33,20 @@
     </div>
     <div class="player" id="pBottom"></div>
     <p class="booklink" id="bookLink" hidden></p>
+    <div class="editor" id="editor" hidden>
+      <div class="palette cg-wrap" id="palette"></div>
+      <div class="row" style="margin-top:8px">
+        <select id="edSide" aria-label="Side to move"><option value="w">White to move</option><option value="b">Black to move</option></select>
+        <button class="btn small" type="button" id="edClear">Empty board</button>
+        <button class="btn small" type="button" id="edStart">Start position</button>
+      </div>
+      <p class="hint" id="edHint">Choose a piece, then tap squares to place it. Drag pieces to move them, or off the board to remove them.</p>
+      <div class="row">
+        <button class="btn primary" type="button" id="edDone">Use this position</button>
+        <button class="btn" type="button" id="edCancel">Cancel</button>
+      </div>
+      <p class="msg" id="edMsg"></p>
+    </div>
     <div class="nav">
       <button type="button" id="navFirst" aria-label="Start"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 5v14M18 6l-7 6 7 6"/></svg></button>
       <button type="button" id="navPrev" aria-label="Previous move"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
@@ -68,6 +82,7 @@
         <div class="row" style="margin-top:8px">
           <button class="btn small" type="button" id="btnPromote">Make main line</button>
           <button class="btn small danger" type="button" id="btnDelete">Delete from here</button>
+          <button class="btn small" type="button" id="btnEdit">Edit position</button>
         </div>
       </div>
 
@@ -142,8 +157,10 @@
           <label>Notation<select id="bkLang"><option value="auto">Auto-detect</option></select></label>
           <label>Games<select id="bkSplit"><option value="split">One per game</option><option value="merge">One tree (openings)</option></select></label>
         </div>
+        <label class="check"><input type="checkbox" id="bkDiagrams" checked> Read diagrams too (slower: every page is looked at)</label>
         <div class="row" style="margin-top:10px">
           <button class="btn primary" type="button" id="btnFind">Find games</button>
+          <button class="btn" type="button" id="btnStopFind" hidden>Stop and use what is read</button>
         </div>
         <div class="row" id="bookProg" hidden style="margin-top:10px"><div class="progress"><i id="bookBar"></i></div><span class="estat" id="bookTxt"></span></div>
         <div id="bookResults"></div>

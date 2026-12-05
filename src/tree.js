@@ -17,8 +17,15 @@ export const NAG_SYMBOLS = {
 export const MOVE_NAGS = [1, 2, 3, 4, 5, 6];
 export const POS_NAGS = [10, 13, 14, 15, 16, 17, 18, 19];
 
+const posCache = new Map();
 export function posFromFen(fen) {
-  return Chess.fromSetup(parseFen(fen.trim()).unwrap()).unwrap();
+  let p = posCache.get(fen);
+  if (!p) {
+    p = Chess.fromSetup(parseFen(fen.trim()).unwrap()).unwrap();
+    if (posCache.size > 20000) posCache.clear();
+    posCache.set(fen, p);
+  }
+  return p.clone();
 }
 export const posOf = (node) => posFromFen(node.fen);
 const plyOf = (pos) => (pos.fullmoves - 1) * 2 + (pos.turn === 'black' ? 1 : 0);
@@ -73,6 +80,31 @@ export function playSan(tree, node, san) {
   const move = parseSan(pos, san);
   if (!move) return null;
   return addChild(tree, node, pos, move);
+}
+
+/** Board placement part of a FEN. */
+export const placementOf = (fen) => fen.split(' ')[0];
+
+/** Count squares that differ between two FEN placements. */
+export function placementDiff(a, b) {
+  const ex = (p) => p.split('/').map((r) => r.replace(/\d/g, (d) => '.'.repeat(+d))).join('');
+  const x = ex(a), y = ex(b);
+  if (x.length !== 64 || y.length !== 64) return 64;
+  let n = 0;
+  for (let i = 0; i < 64; i++) if (x[i] !== y[i]) n++;
+  return n;
+}
+
+/** A legal FEN for a diagram's placement, or null. Castling rights are guessed from where kings and rooks stand. */
+export function fenFromPlacement(placement, side = 'w', moveNo = 1) {
+  const ex = placement.split('/').map((r) => r.replace(/\d/g, (d) => '.'.repeat(+d)));
+  if (ex.length !== 8) return null;
+  const at = (sq) => ex[8 - +sq[1]]['abcdefgh'.indexOf(sq[0])];
+  let castle = '';
+  if (at('e1') === 'K') { if (at('h1') === 'R') castle += 'K'; if (at('a1') === 'R') castle += 'Q'; }
+  if (at('e8') === 'k') { if (at('h8') === 'r') castle += 'k'; if (at('a8') === 'r') castle += 'q'; }
+  const fen = `${placement} ${side} ${castle || '-'} - 0 ${Math.max(1, moveNo)}`;
+  try { posFromFen(fen); return fen; } catch (e) { return null; }
 }
 
 /** Play SAN on a FEN; returns { fen, check, mate } or null. */

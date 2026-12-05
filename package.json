@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "Open-source chess study app: PGN, Stockfish analysis, game review, studies",
   "scripts": {
-    "test": "node test/tree.test.mjs && node test/notation.test.mjs",
+    "test": "node test/tree.test.mjs && node test/notation.test.mjs && node test/diagram.test.mjs",
     "build": "node build.mjs"
   },
   "keywords": [],
@@ -16,7 +16,8 @@
     "stockfish": "^17.1.0"
   },
   "devDependencies": {
-    "esbuild": "^0.28.2"
+    "esbuild": "^0.28.2",
+    "pngjs": "^7.0.0"
   },
   "type": "module"
 }

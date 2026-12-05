@@ -27,7 +27,7 @@ const st = {
   pendingPromo: null,
 };
 const engine = new Engine('engine/stockfish.js');
-window.fianchetto = st; // handy for debugging in the console
+window.fianchetto = st; window.fianchettoBook = () => bk; // handy for debugging in the console
 
 // ---------------- board ----------------
 const cg = Chessground($('board'), {
@@ -41,6 +41,7 @@ const cg = Chessground($('board'), {
 new ResizeObserver(() => cg.redrawAll()).observe(document.querySelector('.board-wrap'));
 
 function onBoardMove(orig, dest) {
+  if (ed.on) return;
   const pos = T.posOf(st.cur);
   const piece = pos.board.get(squareIndex(orig));
   const lastRank = dest[1] === '8' || dest[1] === '1';
@@ -101,6 +102,7 @@ function drawAutoShapes() {
 
 // ---------------- navigation ----------------
 function setNode(n) {
+  if (ed.on) { ed.on = false; $('editor').hidden = true; cg.set({ movable: { free: false }, draggable: { deleteOnDropOff: false } }); }
   st.cur = n;
   st.lines = {};
   syncBoard();
@@ -248,6 +250,72 @@ function renderAnnot() {
     $('playBest').onclick = () => { const c = T.playUci(st.tree, n.parent, r.best); if (c) { setNode(c); persist(); } };
   } else best.textContent = '';
 }
+
+// ---------------- position editor ----------------
+const ed = { on: false, piece: null };
+const PAL = [['white', 'king'], ['white', 'queen'], ['white', 'rook'], ['white', 'bishop'], ['white', 'knight'], ['white', 'pawn'], null, ['black', 'king'], ['black', 'queen'], ['black', 'rook'], ['black', 'bishop'], ['black', 'knight'], ['black', 'pawn']];
+$('palette').innerHTML = PAL.map((p, i) => (p ? `<button type="button" data-p="${i}" aria-pressed="false" aria-label="${p[0]} ${p[1]}"><piece class="${p[1]} ${p[0]}"></piece></button>` : `<button type="button" data-p="erase" class="erase" aria-pressed="false" aria-label="Remove pieces">×</button>`)).join('');
+$('palette').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const same = ed.piece === b.dataset.p;
+  ed.piece = same ? null : b.dataset.p;
+  for (const x of $('palette').children) x.setAttribute('aria-pressed', x === b && !same);
+});
+function startEdit() {
+  engine.stop();
+  ed.on = true;
+  $('editor').hidden = false;
+  $('edMsg').textContent = '';
+  $('edSide').value = T.posOf(st.cur).turn === 'white' ? 'w' : 'b';
+  $('edHint').textContent = st.cur.parent ? 'This position will become a new chapter. Choose a piece, then tap squares to place it; drag pieces off the board to remove them.' : 'Choose a piece, then tap squares to place it. Drag pieces to move them, or off the board to remove them. Moves already in this chapter are kept where they are still legal.';
+  cg.set({ movable: { free: true, color: 'both', dests: new Map() }, draggable: { deleteOnDropOff: true }, lastMove: undefined, check: false });
+  cg.setAutoShapes([]);
+  document.querySelector('.stage').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function endEdit() {
+  ed.on = false;
+  $('editor').hidden = true;
+  cg.set({ movable: { free: false }, draggable: { deleteOnDropOff: false } });
+  syncBoard();
+}
+cg.set({ events: { select: (key) => {
+  if (!ed.on || !ed.piece) return;
+  if (ed.piece === 'erase') cg.setPieces(new Map([[key, undefined]]));
+  else { const [color, role] = PAL[+ed.piece]; cg.setPieces(new Map([[key, { color, role }]])); }
+} } });
+$('btnEdit').onclick = startEdit;
+$('edCancel').onclick = endEdit;
+$('edClear').onclick = () => cg.set({ fen: '8/8/8/8/8/8/8/8' });
+$('edStart').onclick = () => cg.set({ fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR' });
+$('edDone').onclick = () => {
+  const side = $('edSide').value;
+  const moveNo = +st.cur.fen.split(' ')[5] || 1;
+  const fen = T.fenFromPlacement(cg.getFen(), side, moveNo);
+  if (!fen) { $('edMsg').className = 'msg err'; $('edMsg').textContent = 'That is not a legal position: check there is one king of each colour, no pawns on the first or last rank, and the side not to move is not in check.'; return; }
+  ed.on = false;
+  $('editor').hidden = true;
+  cg.set({ movable: { free: false }, draggable: { deleteOnDropOff: false } });
+  if (st.cur.parent) { addChapter(T.newTree(fen, { ...st.tree.headers, FEN: undefined, SetUp: undefined })); return; }
+  // replay the chapter's moves on the corrected start position, keeping what is still legal
+  const old = st.tree;
+  const nt = T.newTree(fen, { ...old.headers });
+  const copy = (from, to) => {
+    for (const c of from.children) {
+      const n = T.playSan(nt, to, c.san);
+      if (!n) continue;
+      n.comment = c.comment; n.nags = [...c.nags]; n.shapes = c.shapes.map((x) => ({ ...x }));
+      copy(c, n);
+    }
+  };
+  nt.root.comment = old.root.comment;
+  copy(old.root, nt.root);
+  st.tree = nt;
+  for (const n of nt.index.values()) n.review = null;
+  renderReview();
+  setNode(nt.root);
+  persist();
+};
 
 // ---------------- engine ----------------
 let renderPvTimer = null;
@@ -694,7 +762,12 @@ el_on('pageGames', (e) => {
   if (b) openFoundGame(+b.dataset.g);
 });
 function el_on(id, fn) { $(id).addEventListener('click', fn); }
-function gameName(g, i) { return chapterNameFromTree(g.tree, i); }
+function gameName(g, i) {
+  if (!g.fromDiagram) return chapterNameFromTree(g.tree, i);
+  const h = g.tree.headers;
+  const who = h.White && h.White !== '?' ? `${h.White} – ${h.Black || '?'}, ` : '';
+  return `${who}diagram p. ${g.firstPage}`;
+}
 
 function openFoundGame(i) {
   const s = bk.studyId && st.db.studies.find((x) => x.id === bk.studyId);
@@ -711,15 +784,26 @@ async function findGames() {
   $('bookProg').hidden = false;
   const pages = [];
   const scanned = [];
-  for (let n = from; n <= to; n++) {
+  const diagrams = [];
+  const withDiagrams = $('bkDiagrams').checked;
+  bk.stop = false;
+  $('btnStopFind').hidden = false;
+  for (let n = from; n <= to && !bk.stop; n++) {
     $('bookBar').style.width = Math.round(((n - from) / (to - from + 1)) * 100) + '%';
-    $('bookTxt').textContent = `Reading page ${n} of ${to}`;
+    $('bookTxt').textContent = `Reading page ${n} of ${to}` + (diagrams.length ? ` · ${diagrams.length} diagram${diagrams.length === 1 ? '' : 's'}` : '');
+    let ds = [];
+    if (withDiagrams) {
+      try { ds = await m.pageDiagrams(bk.book, n); } catch (e) { console.warn("diagram reading failed on page", n, e); ds = []; }
+      for (const d of ds) { d.id = diagrams.length; d.used = null; diagrams.push(d); }
+    }
     let text = '';
-    try { text = await m.pageText(bk.book, n); } catch (e) { text = ''; }
-    if (text.replace(/\s/g, '').length < 30) scanned.push(n);
+    try { text = await m.pageText(bk.book, n, ds); } catch (e) { text = ''; }
+    if (text.replace(/⟦D\d+⟧/g, '').replace(/\s/g, '').length < 30) scanned.push(n);
     pages.push({ page: n, text });
-    if (n % 4 === 0) await yieldUI();
+    await yieldUI();
   }
+  $('btnStopFind').hidden = true;
+  bk.diagrams = diagrams;
   $('bookTxt').textContent = 'Checking the moves…';
   $('bookBar').style.width = '100%';
   await yieldUI();
@@ -730,7 +814,7 @@ async function findGames() {
   $('btnFind').disabled = false;
 }
 function runParse() {
-  bk.result = parseBook(bk.pages, { lang: $('bkLang').value, split: $('bkSplit').value === 'split', symbols: bk.symbols });
+  bk.result = parseBook(bk.pages, { lang: $('bkLang').value, split: $('bkSplit').value === 'split', symbols: bk.symbols, diagrams: bk.diagrams || [] });
   bk.studyId = null;
   renderResults();
   renderPageGames();
@@ -740,8 +824,10 @@ function renderResults() {
   const r = bk.result;
   const out = [];
   const total = bk.pages.length;
-  out.push(`<p class="msg">Found <b>${r.games.length}</b> game${r.games.length === 1 ? '' : 's'} with <b>${r.moves}</b> legal moves in ${total} page${total === 1 ? '' : 's'}. Notation: ${escHtml(LANGS[r.lang].label)}.</p>`);
-  if (bk.scanned.length === total) out.push(`<p class="hint">These pages have no text layer: they are scanned images. Reading them needs text recognition, the next step on the roadmap.</p>`);
+  const fromDiag = r.games.filter((g) => g.fromDiagram).length;
+  out.push(`<p class="msg">Found <b>${r.games.length - fromDiag}</b> game${r.games.length - fromDiag === 1 ? '' : 's'} from move 1 and <b>${fromDiag}</b> position${fromDiag === 1 ? '' : 's'} from diagrams, with <b>${r.moves}</b> legal moves in ${total} page${total === 1 ? '' : 's'}. Notation: ${escHtml(LANGS[r.lang].label)}.</p>`);
+  if (r.diagrams && r.diagrams.total) out.push(`<p class="hint">Read ${r.diagrams.total} diagram${r.diagrams.total === 1 ? '' : 's'}: ${r.diagrams.inGame} match the game in progress, ${r.diagrams.fragments} start a new position${r.diagrams.unreadable ? `, ${r.diagrams.unreadable} could not be turned into a legal position` : ''}. Diagram reading can misread a square: if a position looks wrong, fix it with “Edit position”.</p>`);
+  if (bk.scanned.length === total && !(r.diagrams && r.diagrams.total)) out.push(`<p class="hint">These pages have no text layer: they are scanned images. Reading them needs text recognition, the next step on the roadmap.</p>`);
   else if (bk.scanned.length) out.push(`<p class="hint">${bk.scanned.length} page${bk.scanned.length === 1 ? ' has' : 's have'} no text (pictures or scans): ${pagesList(bk.scanned)}.</p>`);
   if (r.fragments.length) out.push(`<p class="hint">${r.fragments.length} line${r.fragments.length === 1 ? '' : 's'} start from a diagram instead of move 1 (page ${pagesList(r.fragments.map((f) => f.page))}). Those need diagram reading, coming next.</p>`);
   if (r.unknown.length) {
@@ -753,7 +839,8 @@ function renderResults() {
     if (own.length) out.push(`<div class="symmap">` + own.map(([c, n, gss]) => `<span class="sym">${escHtml(show(c))}</span><select data-sym="${escHtml(c)}" aria-label="Piece for symbol"><option value="">${gss ? 'Auto: ' + PN[gss] : 'Not a piece'} (${n}×)</option>${Object.keys(PN).map((p) => `<option value="${p}"${bk.symbols[c] === p ? ' selected' : ''}>${PN[p]}</option>`).join('')}</select>`).join('') + `</div><div class="row" style="margin-top:8px"><button class="btn small" type="button" id="btnReparse">Read again</button></div>`);
   }
   if (r.games.length) {
-    out.push(`<div class="found">` + r.games.map((g, i) => `<button type="button" class="chap" data-gi="${i}"><span class="i">${i + 1}</span>${escHtml(gameName(g, i))}<span class="sub">p. ${g.firstPage}${g.lastPage !== g.firstPage ? '–' + g.lastPage : ''} · ${Math.ceil(T.mainline(g.tree).length / 2)} moves</span></button>`).join('') + `</div>`);
+    const thumb = (g) => { const d = g.fromDiagram && bk.diagrams && bk.diagrams[g.diagram]; return d && d.thumb ? `<img class="dthumb" src="${d.thumb}" alt="">` : ''; };
+    out.push(`<div class="found">` + r.games.map((g, i) => `<button type="button" class="chap" data-gi="${i}"><span class="i">${i + 1}</span>${thumb(g)}${escHtml(gameName(g, i))}<span class="sub">p. ${g.firstPage}${g.lastPage !== g.firstPage ? '–' + g.lastPage : ''} · ${Math.ceil(T.mainline(g.tree).length / 2)} moves</span></button>`).join('') + `</div>`);
     out.push(`<div class="row" style="margin-top:10px"><button class="btn primary" type="button" id="btnMakeStudy">Create study (${Math.min(r.games.length, 300)} chapter${r.games.length === 1 ? '' : 's'})</button></div>`);
   } else if (!bk.scanned.length) {
     out.push(`<p class="hint">No games starting from move 1 were found. Try another notation language, or check that the pages contain move text.</p>`);
@@ -807,6 +894,7 @@ $('pgPrev').onclick = () => showPage(bk.page - 1);
 $('pgNext').onclick = () => showPage(bk.page + 1);
 $('pgNum').addEventListener('change', (e) => showPage(e.target.value));
 $('btnFind').onclick = findGames;
+$('btnStopFind').onclick = () => { bk.stop = true; };
 $('bookClose').onclick = () => { bk.book = null; bk.result = null; $('bookOpen').hidden = true; $('bookEmpty').hidden = false; renderBookLink(); };
 let pageRo = null;
 pageRo = new ResizeObserver(() => { if (bk.book && !$('pane-book').hidden) { clearTimeout(pageRo.t); pageRo.t = setTimeout(() => showPage(bk.page), 200); } });
