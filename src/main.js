@@ -628,7 +628,7 @@ function evalOf(res) {
 }
 // the opening book loads in the background; reviews made before it arrives are redone when it does
 let openingBook = null;
-OB.loadBook().then((b) => { openingBook = b; if (b && T.mainline(st.tree).some((n) => n.review)) { applyReview(false); renderReview(); renderMoves(); } });
+OB.loadBook().then((b) => { openingBook = b; if (b && st.tree && T.mainline(st.tree).some((n) => n.review)) { applyReview(false); renderReview(); renderMoves(); } });
 function applyReview(addNags) {
   let inBook = !!openingBook && st.tree.root.fen === T.INITIAL_FEN;
   let opening = '';
@@ -757,15 +757,41 @@ function persist() {
     const ch = chapter();
     if (!ch || !st.tree) return;
     ch.pgn = T.toPgn(st.tree);
+    ch.review = reviewData();
     st.study.updated = Date.now();
     S.save(st.db);
     if (!$('pane-study').hidden) $('pgnOut').value = T.toPgn(st.tree, { evals: false });
   }, 350);
 }
+// The review's engine results for the main line (the PGN keeps only the score; the review also needs
+// the best and second-best moves), so a reload shows the review without running it again.
+function reviewData() {
+  const nodes = T.mainline(st.tree);
+  if (!nodes.some((n) => n.review)) return null;
+  return { line: nodes.slice(1).map((n) => n.uci).join(' '), evals: nodes.map((n) => (n.eval ? [n.eval.cp ?? null, n.eval.mate ?? null, n.eval.depth || 0, n.eval.best || null, n.eval.second ? [n.eval.second.cp ?? null, n.eval.second.mate ?? null] : null] : null)) };
+}
+function restoreReview(ch) {
+  const r = ch.review;
+  const nodes = T.mainline(st.tree);
+  if (!r || !Array.isArray(r.evals) || r.line !== nodes.slice(1).map((n) => n.uci).join(' ')) return false;
+  const num = (x) => (x === null || x === undefined ? undefined : x);
+  nodes.forEach((n, i) => {
+    const e = r.evals[i];
+    if (!e) return;
+    n.eval = { cp: num(e[0]), mate: num(e[1]), depth: e[2], best: e[3] || undefined, second: e[4] ? { cp: num(e[4][0]), mate: num(e[4][1]) } : null };
+    const t = terminalEval(n);
+    if (t) n.eval = t;
+  });
+  return true;
+}
 function flushPersist() {
   clearTimeout(persistTimer);
   const ch = chapter();
-  if (ch && st.tree) { ch.pgn = T.toPgn(st.tree); S.save(st.db, true); }
+  if (ch && st.tree) {
+    ch.pgn = T.toPgn(st.tree); ch.review = reviewData(); S.save(st.db, true);
+    // the store above finishes after the page is gone on a quick reload; this small copy is written at once
+    try { localStorage.setItem('fianchetto.pending', JSON.stringify({ studyId: st.study.id, chId: ch.id, pgn: ch.pgn, review: ch.review, t: Date.now() })); } catch (e) { /* fine */ }
+  }
 }
 window.addEventListener('pagehide', flushPersist);
 document.addEventListener('visibilitychange', () => document.hidden && flushPersist());
@@ -796,7 +822,7 @@ function openChapter(i) {
   try { tree = T.parseGames(ch.pgn)[0]; } catch (e) { tree = null; }
   st.tree = tree || T.newTree();
   for (const n of st.tree.index.values()) if (n.eval && n.eval.mate === 0) Object.assign(n.eval, terminalEval(n) || {});
-  if (T.mainline(st.tree).slice(1).every((n) => n.eval) && st.tree.root.eval) applyReview(false);
+  if (restoreReview(ch) || (T.mainline(st.tree).slice(1).every((n) => n.eval) && st.tree.root.eval)) applyReview(false);
   st.orientation = ch.orientation || 'white';
   S.save(st.db);
   renderReview();
@@ -1322,8 +1348,24 @@ $('solveBar').addEventListener('click', CL.solveBarClick);
 $('solvePanel').addEventListener('click', CL.solveBarClick);
 
 // ---------------- start ----------------
-(function start() {
+function toast(msg) {
+  const d = document.createElement('div');
+  d.className = 'toast';
+  d.textContent = msg;
+  document.body.appendChild(d);
+  setTimeout(() => d.remove(), 8000);
+}
+(async function start() {
+  S.setOnError(() => toast('Could not save on this device (storage full or blocked). Export your studies as PGN to keep them.'));
+  st.db = await S.loadAll();
   const db = st.db;
+  // a chapter saved as the page closed (see flushPersist) wins over the stored copy
+  try {
+    const p = JSON.parse(localStorage.getItem('fianchetto.pending') || 'null');
+    const ch = p && db.studies.find((x) => x.id === p.studyId)?.chapters.find((c) => c.id === p.chId);
+    if (ch) { ch.pgn = p.pgn; ch.review = p.review; S.save(db); }
+    localStorage.removeItem('fianchetto.pending');
+  } catch (e) { /* fine */ }
   if (!db.studies.length) db.studies.push(S.newStudy('My first study', [S.newChapter('Opera Game', SAMPLE_PGN)]));
   const cur = db.current && db.studies.find((s) => s.id === db.current.studyId);
   const v = readView();
