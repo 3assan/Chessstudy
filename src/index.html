@@ -144,7 +144,8 @@
       </div>
       <div id="bookOpen" hidden>
         <div class="row"><b id="bookTitle" class="booktitle"></b><span class="estat" id="bookInfo"></span><button class="btn small" type="button" id="bookClose">Close</button></div>
-        <div class="pageview" id="pageview"><canvas id="pageCanvas"></canvas></div>
+        <div class="pageview" id="pageview"><div class="pagewrap"><canvas id="pageCanvas"></canvas><div class="pagemarks" id="pageMarks"></div></div></div>
+        <div class="row" style="margin-top:6px"><button class="btn small" type="button" id="pgRead" hidden>Read the diagrams on this page</button><span class="msg" id="bookMsg2"></span></div>
         <div class="row pnav">
           <button class="btn small" type="button" id="pgPrev" aria-label="Previous page">‹ Prev</button>
           <label class="pgnum">Page <input type="number" id="pgNum" min="1" value="1" inputmode="numeric"> of <span id="pgCount"></span></label>

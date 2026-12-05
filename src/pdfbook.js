@@ -103,7 +103,7 @@ export async function freeMemory(book) {
 let renderTask = null;
 let drawn = '';
 export async function renderPage(book, n, canvas) {
-  const cssW = Math.round(canvas.parentElement.clientWidth || 600);
+  const cssW = Math.round((canvas.closest('.pageview') || canvas.parentElement).clientWidth || 600);
   const key = `${n}:${Math.round(cssW / 24)}`;
   if (key === drawn && !renderTask) return; // already showing this page at this size
   if (renderTask) { try { renderTask.cancel(); } catch (e) { /* already done */ } }

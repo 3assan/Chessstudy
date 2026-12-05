@@ -753,7 +753,73 @@ async function showPage(n) {
   renderPageGames();
   if ($('pane-book').hidden) return;
   try { await (await loadPdfMod()).renderPage(bk.book, n, $('pageCanvas')); } catch (e) { /* a page that fails to draw stays blank */ }
+  renderPageMarks();
 }
+
+// Diagrams on the page shown are tappable: they open their chapter, or read the page if not read yet.
+async function pageDiagramsKnown(n) {
+  if (bk.diagrams && bk.diagrams.some((d) => d.page === n)) return bk.diagrams.filter((d) => d.page === n);
+  const c = bk.key && (await IDB.get(`${bk.key}:p${n}:d`));
+  return c ? c.ds.map((d, k) => ({ ...d, local: k })) : null;
+}
+async function renderPageMarks() {
+  const box = $('pageMarks');
+  const cv = $('pageCanvas');
+  box.innerHTML = '';
+  if (!bk.book || $('pane-book').hidden) return;
+  const n = bk.page;
+  const ds = await pageDiagramsKnown(n);
+  if (n !== bk.page) return;
+  box.style.width = cv.style.width;
+  box.style.height = cv.style.height;
+  const W = parseFloat(cv.style.width) || cv.clientWidth, H = parseFloat(cv.style.height) || cv.clientHeight;
+  $('pgRead').hidden = ds !== null;
+  if (!ds) return;
+  box.innerHTML = ds.map((d) => `<button type="button" class="pmark" data-k="${d.local}" style="left:${d.box.x * W}px;top:${d.box.y * H}px;width:${d.box.size * W}px;height:${d.box.size * W}px" aria-label="Open diagram ${d.local + 1} on page ${n}"></button>`).join('');
+}
+function bookStudy() {
+  return (bk.studyId && st.db.studies.find((x) => x.id === bk.studyId)) || [...st.db.studies].reverse().find((x) => bk.key && x.bookKey === bk.key);
+}
+async function openDiagramAt(n, k) {
+  let s = bookStudy();
+  if (!s && bk.result) s = makeBookStudy(true);
+  const tag = `${n}:${k}`;
+  const idx = s ? s.chapters.findIndex((c) => c.pgn.includes(`[BookDiagram "${tag}"]`) || new RegExp(`\\[BookDiagrams "[^"]*\\b${tag}\\b`).test(c.pgn)) : -1;
+  if (idx >= 0) {
+    if (st.study !== s) openStudy(s, idx); else openChapter(idx);
+    selectTab('analysis');
+    document.querySelector('.stage').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
+  $('bookMsg2').textContent = 'This diagram is not in a study yet: reading this page…';
+  await readThisPage(n);
+  $('bookMsg2').textContent = '';
+  const s2 = bookStudy();
+  const i2 = s2 ? s2.chapters.findIndex((c) => c.pgn.includes(`[BookDiagram "${tag}"]`)) : -1;
+  if (i2 >= 0) { openStudy(s2, i2); selectTab('analysis'); document.querySelector('.stage').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  else $('bookMsg2').textContent = 'That diagram could not be read as a legal position.';
+}
+// read one page and add its diagrams and games to the book's study
+async function readThisPage(n) {
+  $('bkFrom').value = n; $('bkTo').value = n;
+  await findGames();
+  if (!bk.result || !bk.result.games.length) return;
+  let s = bookStudy();
+  if (!s) { makeBookStudy(true); return; }
+  const have = new Set(s.chapters.map((c) => (c.pgn.match(/\[BookDiagram "([^"]+)"\]/) || [])[1]).filter(Boolean));
+  for (const [i, g] of bk.result.games.entries()) {
+    const d = g.fromDiagram && bk.diagrams[g.diagram];
+    if (d && have.has(`${d.page}:${d.local}`)) continue;
+    const h = g.tree.headers;
+    if (!h.Event || h.Event === '?') h.Event = bk.name;
+    h.BookPage = String(g.firstPage);
+    if (d) h.BookDiagram = `${d.page}:${d.local}`;
+    s.chapters.push(S.newChapter(gameName(g, i), T.toPgn(g.tree)));
+  }
+  bk.studyId = s.id;
+  S.save(st.db);
+}
+el_on('pageMarks', (e) => { const b = e.target.closest('.pmark'); if (b) openDiagramAt(bk.page, +b.dataset.k); });
 function renderPageGames() {
   const el = $('pageGames');
   if (!bk.result || !bk.result.games.length) { el.innerHTML = ''; return; }
@@ -773,7 +839,8 @@ function gameName(g, i) {
 }
 
 function openFoundGame(i) {
-  const s = bk.studyId && st.db.studies.find((x) => x.id === bk.studyId);
+  let s = bk.studyId && st.db.studies.find((x) => x.id === bk.studyId);
+  if (!s && bk.result) s = makeBookStudy(true); // tapping a game makes the study first
   if (s) { if (st.study !== s) openStudy(s, i); else openChapter(i); selectTab('analysis'); document.querySelector('.stage').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 }
 
@@ -801,12 +868,12 @@ async function findGames() {
     let text = '';
     if (cached) {
       ds = cached.ds;
-      for (const d of ds) { d.id = diagrams.length; d.used = null; diagrams.push(d); }
+      ds.forEach((d, k) => { d.id = diagrams.length; d.local = k; d.used = null; diagrams.push(d); });
       text = cached.text.replace(/⟦D(\d+)⟧/g, (x, k) => `⟦D${ds[+k - cached.base].id}⟧`);
     } else {
       if (withDiagrams) {
         try { ds = await m.pageDiagrams(bk.book, n); } catch (e) { console.warn('diagram reading failed on page', n, e); ds = []; }
-        for (const d of ds) { d.id = diagrams.length; d.used = null; diagrams.push(d); }
+        ds.forEach((d, k) => { d.id = diagrams.length; d.local = k; d.used = null; diagrams.push(d); });
       }
       try { text = await m.pageText(bk.book, n, ds); } catch (e) { text = ''; }
       IDB.set(ck, { text, base: ds.length ? ds[0].id : 0, ds: ds.map((d) => ({ ...d, id: undefined })) });
@@ -824,6 +891,7 @@ async function findGames() {
   bk.pages = pages;
   bk.scanned = scanned;
   runParse();
+  renderPageMarks();
   $('bookProg').hidden = true;
   $('btnFind').disabled = false;
 }
@@ -869,20 +937,28 @@ el_on('bookResults', (e) => {
   if (e.target.closest('#btnReparse')) { runParse(); return; }
   if (e.target.closest('#btnMakeStudy')) { makeBookStudy(); return; }
   const b = e.target.closest('[data-gi]');
-  if (b) { const g = bk.result.games[+b.dataset.gi]; if (bk.studyId) openFoundGame(+b.dataset.gi); else showPage(g.firstPage); }
+  if (b) openFoundGame(+b.dataset.gi);
 });
-function makeBookStudy() {
+function makeBookStudy(quiet = false) {
   const games = bk.result.games.slice(0, 300);
   flushPersist();
   const chapters = games.map((g, i) => {
     const h = g.tree.headers;
     if (!h.Event || h.Event === '?') h.Event = bk.name;
     h.BookPage = String(g.firstPage);
+    const d = g.fromDiagram && bk.diagrams && bk.diagrams[g.diagram];
+    if (d) h.BookDiagram = `${d.page}:${d.local}`;
+    // diagrams met inside a game are listed too, so tapping them on the page finds this chapter
+    const inside = [];
+    for (const n of g.tree.index.values()) if (n.diagram !== undefined && n !== g.tree.root && bk.diagrams[n.diagram]) inside.push(`${bk.diagrams[n.diagram].page}:${bk.diagrams[n.diagram].local}`);
+    if (inside.length) h.BookDiagrams = inside.join(' ');
     return S.newChapter(gameName(g, i), T.toPgn(g.tree));
   });
   const s = S.newStudy(bk.name, chapters);
+  s.bookKey = bk.key;
   st.db.studies.push(s);
   bk.studyId = s.id;
+  if (quiet) { S.save(st.db); renderResults(); renderPageGames(); renderPageMarks(); return s; }
   openStudy(s, 0);
   renderResults();
   renderPageGames();
@@ -908,6 +984,7 @@ $('pgPrev').onclick = () => showPage(bk.page - 1);
 $('pgNext').onclick = () => showPage(bk.page + 1);
 $('pgNum').addEventListener('change', (e) => showPage(e.target.value));
 $('btnFind').onclick = findGames;
+$('pgRead').onclick = async () => { $('pgRead').disabled = true; await readThisPage(bk.page); $('pgRead').disabled = false; renderPageMarks(); };
 $('btnStopFind').onclick = () => { bk.stop = true; };
 $('bookClose').onclick = () => { bk.book = null; bk.result = null; IDB.set('lastbook', null); $('bookOpen').hidden = true; $('bookEmpty').hidden = false; $('bookReopen').hidden = true; renderBookLink(); };
 // offer to reopen the last book after a reload
