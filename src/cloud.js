@@ -60,9 +60,17 @@ export async function createAssignment(classId, { title, note, due_at, puzzles }
   const c = await sb();
   const s = await session();
   const made = ok(await c.from('puzzles').insert(puzzles.map((p) => ({ ...p, owner_id: s.user.id }))).select('id'));
-  const a = ok(await c.from('assignments').insert({ class_id: classId, title, note: note || null, due_at: due_at || null }).select().single());
-  ok(await c.from('assignment_puzzles').insert(made.map((p, i) => ({ assignment_id: a.id, puzzle_id: p.id, position: i }))));
-  return a;
+  let a = null;
+  try {
+    a = ok(await c.from('assignments').insert({ class_id: classId, title, note: note || null, due_at: due_at || null }).select().single());
+    ok(await c.from('assignment_puzzles').insert(made.map((p, i) => ({ assignment_id: a.id, puzzle_id: p.id, position: i }))));
+    return a;
+  } catch (e) {
+    // undo the half-made homework so students never see an empty one
+    if (a) await c.from('assignments').delete().eq('id', a.id);
+    await c.from('puzzles').delete().in('id', made.map((p) => p.id));
+    throw new Error('Could not assign the homework: ' + e.message);
+  }
 }
 export async function deleteAssignment(id) { ok(await (await sb()).from('assignments').delete().eq('id', id)); }
 export async function attempts(assignmentIds) {
