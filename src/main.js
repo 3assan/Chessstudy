@@ -921,7 +921,13 @@ async function openBook(file, restored = false) {
   }
   msg.textContent = '';
   bk.key = `book:${file.name}:${file.size}`;
-  if (!restored) IDB.set('lastbook', { name: file.name, file }); // so a reload can reopen it
+  if (!restored) { // keep the file, so a reload opens it again by itself
+    try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { /* optional */ }
+    IDB.set('lastbook:meta', null);
+    IDB.set('lastbook', { name: file.name, file }).then((ok) => {
+      if (!ok) { msg.className = 'msg err'; msg.textContent = 'This browser did not let the app keep the book (storage full or blocked), so you will need to open it again after a reload.'; }
+    });
+  }
   bk.name = (bk.book.title && bk.book.title.length > 3 ? bk.book.title : file.name.replace(/\.pdf$/i, '')).trim();
   bk.pages = null; bk.result = null; bk.symbols = {}; bk.studyId = null;
   $('bookTitle').textContent = bk.name;
@@ -933,13 +939,30 @@ async function openBook(file, restored = false) {
   $('bookResults').innerHTML = '';
   $('bookEmpty').hidden = true;
   $('bookOpen').hidden = false;
-  await showPage(1);
+  const meta = restored ? await IDB.get('lastbook:meta') : null;
+  bk.meta = meta || null;
+  await showPage(meta && meta.page ? meta.page : 1);
   renderBookLink();
+  if (meta && meta.scan) { // bring back the last "Find games" (pages already read come from storage, so it is quick)
+    const sc = meta.scan;
+    $('bkFrom').value = sc.from; $('bkTo').value = sc.to; $('bkDiagrams').checked = sc.diagrams;
+    if (sc.lang) $('bkLang').value = sc.lang;
+    if (sc.split) $('bkSplit').value = sc.split;
+    await findGames(true);
+  }
+}
+// remembers the page you were on and the last scan, for the next visit
+function saveBookMeta(patch) {
+  if (!bk.book) return;
+  bk.meta = { ...(bk.meta || {}), ...patch };
+  clearTimeout(saveBookMeta.t);
+  saveBookMeta.t = setTimeout(() => IDB.set('lastbook:meta', bk.meta), 400);
 }
 async function showPage(n) {
   if (!bk.book) return;
   n = Math.max(1, Math.min(bk.book.pages, Math.round(+n) || 1));
   bk.page = n;
+  saveBookMeta({ page: n });
   $('pgNum').value = n;
   $('pgPrev').disabled = n <= 1;
   $('pgNext').disabled = n >= bk.book.pages;
@@ -1037,7 +1060,7 @@ function openFoundGame(i) {
   if (s) { if (st.study !== s) openStudy(s, i); else openChapter(i); selectTab('analysis'); document.querySelector('.stage').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 }
 
-async function findGames() {
+async function findGames(restoring = false) {
   if (!bk.book) return;
   const m = await loadPdfMod();
   let from = Math.max(1, +$('bkFrom').value || 1);
@@ -1083,6 +1106,7 @@ async function findGames() {
   await yieldUI();
   bk.pages = pages;
   bk.scanned = scanned;
+  saveBookMeta({ scan: { from, to: pages.length ? pages[pages.length - 1].page : to, diagrams: withDiagrams, lang: $('bkLang').value, split: $('bkSplit').value } });
   runParse();
   renderPageMarks();
   $('bookProg').hidden = true;
@@ -1176,17 +1200,23 @@ bdrop.addEventListener('drop', (e) => { e.preventDefault(); bdrop.classList.remo
 $('pgPrev').onclick = () => showPage(bk.page - 1);
 $('pgNext').onclick = () => showPage(bk.page + 1);
 $('pgNum').addEventListener('change', (e) => showPage(e.target.value));
-$('btnFind').onclick = findGames;
+$('btnFind').onclick = () => findGames();
 $('pgRead').onclick = async () => { $('pgRead').disabled = true; await readThisPage(bk.page); $('pgRead').disabled = false; renderPageMarks(); };
 $('btnStopFind').onclick = () => { bk.stop = true; };
-$('bookClose').onclick = () => { bk.book = null; bk.result = null; IDB.set('lastbook', null); $('bookOpen').hidden = true; $('bookEmpty').hidden = false; $('bookReopen').hidden = true; renderBookLink(); };
-// offer to reopen the last book after a reload
+$('bookClose').onclick = () => { bk.book = null; bk.result = null; bk.meta = null; IDB.set('lastbook', null); IDB.set('lastbook:meta', null); $('bookOpen').hidden = true; $('bookEmpty').hidden = false; $('bookReopen').hidden = true; renderBookLink(); };
+// open the last book again after a reload, with its page and its last scan
 IDB.get('lastbook').then((v) => {
   if (!v || !v.file || bk.book) return;
+  bk.meta = null;
   const b = $('bookReopen');
-  b.textContent = `Reopen “${v.name}”`;
+  b.textContent = `Opening “${v.name}”…`;
   b.hidden = false;
-  b.onclick = () => { b.hidden = true; openBook(v.file, true); };
+  b.onclick = null;
+  openBook(v.file, true).then(() => {
+    if (bk.book) { b.hidden = true; return; }
+    b.textContent = `Reopen “${v.name}”`; // it could not be opened by itself: let the user try
+    b.onclick = () => { b.hidden = true; openBook(v.file, true); };
+  });
 });
 let pageRo = null;
 // Redraw the page only when the viewer's width really changes. Drawing the page changes its height,
