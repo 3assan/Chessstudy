@@ -1180,6 +1180,12 @@ $('hdrStudy').onclick = () => { selectTab('study'); document.querySelector('.sid
 $('hdrBook').onclick = () => { selectTab('book'); document.querySelector('.side').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 $('hdrImport').onclick = () => { selectTab('import'); document.querySelector('.side').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 
+// ---------------- offline website ----------------
+// Only for the website (https, not inside Claude's viewer or the native app shells).
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && !framed && !window.Capacitor && !window.__TAURI_INTERNALS__) {
+  navigator.serviceWorker.register('sw.js').catch(() => { /* offline mode unavailable */ });
+}
+
 // ---------------- start ----------------
 (function start() {
   const db = st.db;

@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "The main window only needs the core APIs.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

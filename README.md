@@ -35,6 +35,19 @@ Windows and macOS.
 
 Keyboard: ← → move, ↑ ↓ start/end, `f` flip, `e` engine on/off.
 
+## Get the app
+
+| Platform | How |
+| --- | --- |
+| Website | **https://3assan.github.io/Chess/** (works offline after the first visit) |
+| iPhone / iPad | Open the website in Safari, Share → **Add to Home Screen** |
+| Android | Download the `.apk` from [Releases](../../releases) and open it (allow installing from your browser), or add the website to the home screen from Chrome |
+| Windows | Download the `.msi` or `-setup.exe` from [Releases](../../releases). The installer is not code-signed yet, so Windows may warn: choose *More info → Run anyway* |
+| Mac | Download the `.dmg` from [Releases](../../releases). The app is not notarized yet: the first time, right-click the app → *Open* |
+
+Builds are made by GitHub Actions: **Website** on every push to `main`, **Android** and **Desktop** when a
+tag like `v0.2.0` is pushed (or by hand from the Actions tab).
+
 ## Build
 
 ```bash
@@ -62,7 +75,11 @@ npx serve dist     # any static server works; open http://localhost:3000
 | `tools/train/` | Training data generator (Lichess piece sets, print-like hatching and scan noise) and trainer (PyTorch) |
 | `tools/eval_diagrams.mjs`, `tools/book_pipeline.mjs` | Measure the diagram reader and run the whole book reader in Node |
 | `src/main.js` | UI (board via chessground) |
-| `build.mjs` | esbuild bundle + copies the engine files |
+| `build.mjs` | esbuild bundle, copies engine/pdf.js/model files, writes the offline service worker |
+| `public/` | Web manifest and app icons |
+| `capacitor.config.json`, `assets/` | Android app (Capacitor) |
+| `src-tauri/` | Windows / Mac / Linux app (Tauri) |
+| `.github/workflows/` | Website, Android and Desktop builds |
 
 ## Roadmap
 
@@ -71,7 +88,7 @@ npx serve dist     # any static server works; open http://localhost:3000
 3. **Done (first version)**: diagram reading and scanned books with a text layer.
 4. **Next**: better accuracy on noisy scans; OCR for scans with no text layer at all; boards printed without a frame.
 5. **Done (first version)**: explanations grounded in Stockfish and legality checks.
-6. **Apps**: Capacitor for Android and iPhone, Tauri for Windows and macOS, all from this codebase. Native multi-threaded Stockfish on desktop.
+6. **Done (first version)**: installable website (offline), Android APK, Windows and Mac installers. Next: signed builds, store releases, native multi-threaded Stockfish on desktop.
 7. **Sync**: optional account to keep studies on every device.
 
 ## Licence

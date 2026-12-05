@@ -1,0 +1,41 @@
+# Builds the Android app (APK). Run it from the Actions tab, or push a tag like v0.2.0 to attach it to a release.
+name: Android
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npm run build
+      - name: Create the Android project and copy the web app into it
+        run: |
+          npx cap add android
+          npx @capacitor/assets generate --android --iconBackgroundColor '#1d4630' --splashBackgroundColor '#f3f4ef' --assetPath assets || true
+          npx cap sync android
+      - name: Build the APK
+        working-directory: android
+        run: ./gradlew assembleDebug
+      - name: Name the APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk Fianchetto-${{ github.ref_name }}.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Fianchetto-android
+          path: Fianchetto-*.apk
+      - if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Fianchetto-*.apk

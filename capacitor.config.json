@@ -1,0 +1,6 @@
+{
+  "appId": "io.github.fianchetto.app",
+  "appName": "Fianchetto",
+  "webDir": "dist",
+  "android": { "allowMixedContent": false }
+}

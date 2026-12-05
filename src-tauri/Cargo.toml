@@ -1,0 +1,16 @@
+[package]
+name = "fianchetto"
+version = "0.2.0"
+description = "Fianchetto chess study (desktop)"
+license = "GPL-3.0-or-later"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+
+[profile.release]
+strip = true
+lto = true
