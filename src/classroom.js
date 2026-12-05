@@ -1,5 +1,6 @@
 // Classes tab: teachers set puzzle homework, students solve it on the board, results and a leaderboard.
 import * as C from './cloud.js';
+import { xlsxBlob, download } from './xlsx.js';
 import { chessgroundDests } from 'chessops/compat';
 
 let X; // app context from main.js
@@ -98,16 +99,16 @@ function classHtml() {
   if (!d.loaded) return h + '<p class="hint">Loading…</p>';
   // homework
   h += `<h3>Homework</h3>`;
-  if (isTeacher()) h += `<button class="btn primary small" type="button" data-a="new">New homework</button>`;
+  if (isTeacher()) h += `<div class="row"><button class="btn primary small" type="button" data-a="new">New homework</button>${(d.assignments || []).length ? '<button class="btn small" type="button" data-a="xl" data-what="all">Download all results (Excel)</button>' : ''}</div>`;
   const att = d.attempts || [];
   const me = cs.profile.id;
   h += (d.assignments || []).map((a) => {
     const pzs = (a.assignment_puzzles || []).sort((x, y) => x.position - y.position).map((ap) => ap.puzzles).filter(Boolean);
     const mine = att.filter((t) => t.assignment_id === a.id && t.student_id === me && t.solved).length;
     const due = a.due_at ? `due ${fmtDate(a.due_at)}` : '';
-    let row = `<div class="hw"><div class="row"><b>${e(a.title)}</b><span class="sub">${pzs.length} puzzle${pzs.length === 1 ? '' : 's'}${due ? ' · ' + e(due) : ''}</span></div>`;
+    let row = `<div class="hw"><div class="row"><b>${e(a.title)}</b>${isTeacher() ? '' : dueTag(a, pzs.length && mine === pzs.length)}<span class="sub">${pzs.length} puzzle${pzs.length === 1 ? '' : 's'}${due ? ' · ' + e(due) : ''}</span></div>`;
     if (a.note) row += `<p class="hint">${e(a.note)}</p>`;
-    if (isTeacher()) row += progressGrid(a, pzs, att.filter((t) => t.assignment_id === a.id)) + `<div class="row"><button class="btn small" type="button" data-a="try" data-id="${a.id}">Try it</button><button class="btn small danger" type="button" data-a="delhw" data-id="${a.id}">Delete</button></div>`;
+    if (isTeacher()) row += progressGrid(a, pzs, att.filter((t) => t.assignment_id === a.id)) + `<div class="row"><button class="btn small" type="button" data-a="try" data-id="${a.id}">Try it</button><button class="btn small" type="button" data-a="xl" data-what="hw" data-id="${a.id}">Download Excel</button><button class="btn small danger" type="button" data-a="delhw" data-id="${a.id}">Delete</button></div>`;
     else row += `<div class="row"><span class="sub">${mine} of ${pzs.length} solved</span><button class="btn small primary" type="button" data-a="solve" data-id="${a.id}">${mine === pzs.length && pzs.length ? 'Review' : mine ? 'Continue' : 'Start'}</button></div>`;
     return row + '</div>';
   }).join('') || '<p class="hint">No homework yet.</p>';
@@ -119,6 +120,52 @@ function classHtml() {
   return h;
 }
 // one student's report: every homework of this class, puzzle by puzzle
+// ---------- due dates ----------
+const isLate = (a, t) => !!(a.due_at && t && t.finished_at && t.finished_at > a.due_at);
+function dueTag(a, complete) {
+  if (!a.due_at) return '';
+  const left = new Date(a.due_at) - Date.now();
+  if (complete) return '';
+  if (left < 0) return '<span class="tag bad">Overdue</span>';
+  if (left < 48 * 3600e3) return `<span class="tag warn">Due ${left < 3600e3 ? 'within the hour' : 'in ' + Math.ceil(left / 3600e3) + ' h'}</span>`;
+  return '';
+}
+
+// ---------- Excel export ----------
+const pzList = (a) => (a.assignment_puzzles || []).sort((x, y) => x.position - y.position).map((ap) => ap.puzzles).filter(Boolean);
+const studentName = (sid) => {
+  const m = (cs.data.members || []).find((x) => x.student_id === sid);
+  return (m && m.profiles && m.profiles.display_name) || (cs.data.board || []).find((r) => r.student_id === sid)?.display_name || '?';
+};
+function exportRows(assignments, studentIds) {
+  const xd = (d) => (d ? new Date(d).toLocaleString() : '');
+  const rows = [['Homework', 'Due', 'Student', '#', 'Puzzle', 'Result', 'Time (seconds)', 'Wrong moves', 'Number of wrong moves', 'Hints', 'Started', 'Finished', 'Late']];
+  for (const a of assignments) {
+    const pzs = pzList(a);
+    for (const sid of studentIds) {
+      pzs.forEach((p, i) => {
+        const t = (cs.data.attempts || []).find((x) => x.assignment_id === a.id && x.puzzle_id === p.id && x.student_id === sid);
+        const res = !t ? 'Not started' : !t.finished_at ? 'Opened' : t.solved ? (t.wrong_moves.length || t.hints ? 'Solved' : 'Solved first try') : 'Gave up';
+        rows.push([a.title, xd(a.due_at), studentName(sid), i + 1, p.title || '', res, t && t.finished_at ? Math.round(t.time_ms / 100) / 10 : '',
+          t ? t.wrong_moves.join(', ') : '', t ? t.wrong_moves.length : '', t ? t.hints || 0 : '', t ? xd(t.started_at) : '', t ? xd(t.finished_at) : '', isLate(a, t) ? 'Late' : '']);
+      });
+    }
+  }
+  return rows;
+}
+const WIDTHS = [24, 18, 20, 4, 28, 16, 14, 22, 10, 7, 20, 20, 7];
+function exportXlsx(what, id) {
+  const d = cs.data;
+  const all = (d.members || []).map((m) => m.student_id);
+  const safe = (x) => x.replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/ +/g, ' ').trim().slice(0, 60) || 'results';
+  let rows, file;
+  if (what === 'hw') { const a = d.assignments.find((x) => x.id === id); rows = exportRows([a], all); file = `${cs.cur.name} - ${a.title}`; }
+  else if (what === 'student') { rows = exportRows(d.assignments || [], [id]); file = `${cs.cur.name} - ${studentName(id)}`; }
+  else { rows = exportRows(d.assignments || [], all); file = `${cs.cur.name} - all results`; }
+  if (rows.length < 2) return note('Nothing to export yet.', true);
+  download(xlsxBlob('Results', rows, WIDTHS), safe(file) + '.xlsx');
+}
+
 const nameLink = (id, name) => `<button class="link" type="button" data-a="student" data-id="${X.escHtml(id)}">${X.escHtml(name || '?')}</button>`;
 function studentHtml(sid) {
   const e = X.escHtml;
@@ -134,7 +181,7 @@ function studentHtml(sid) {
   const assigned = (d.assignments || []).reduce((n, a) => n + (a.assignment_puzzles || []).length, 0);
   const last = done.reduce((x, t) => (!x || t.finished_at > x ? t.finished_at : x), null);
   const pct = (n, of) => (of ? Math.round((100 * n) / of) + '%' : '–');
-  let h = `<div class="row" style="margin-top:6px"><button class="btn small" type="button" data-a="back">‹ ${e(cs.cur.name)}</button><b style="margin-left:4px">${e(name)}</b></div>
+  let h = `<div class="row" style="margin-top:6px"><button class="btn small" type="button" data-a="back">‹ ${e(cs.cur.name)}</button><b style="margin-left:4px">${e(name)}</b><button class="btn small" type="button" data-a="xl" data-what="student" data-id="${e(sid)}">Download Excel</button></div>
   <table class="summary"><tbody>
   <tr><td>Puzzles solved</td><td><b>${solved.length}</b> of ${assigned} assigned (${pct(solved.length, assigned)})</td></tr>
   <tr><td>Solved first try</td><td>${clean.length} (${pct(clean.length, solved.length)} of solved)</td></tr>
@@ -148,11 +195,11 @@ function studentHtml(sid) {
     const pzs = (a.assignment_puzzles || []).sort((x, y) => x.position - y.position).map((ap) => ap.puzzles).filter(Boolean);
     const mine = att.filter((t) => t.assignment_id === a.id);
     const ok = mine.filter((t) => t.solved).length;
-    return `<div class="hw"><div class="row"><b>${e(a.title)}</b><span class="sub">${ok}/${pzs.length} solved${a.due_at ? ' · due ' + e(fmtDate(a.due_at)) : ''}</span></div>
+    return `<div class="hw"><div class="row"><b>${e(a.title)}</b>${dueTag(a, pzs.length && ok === pzs.length)}<span class="sub">${ok}/${pzs.length} solved${a.due_at ? ' · due ' + e(fmtDate(a.due_at)) : ''}</span></div>
     <table class="pgrid"><thead><tr><th>Puzzle</th><th>Result</th><th>Time</th><th>Wrong moves</th><th>Hints</th><th>Date</th></tr></thead><tbody>${pzs.map((p, i) => {
       const t = mine.find((x) => x.puzzle_id === p.id);
       const res = !t ? '<td class="pg-none">not started</td>' : !t.finished_at ? '<td class="pg-open">opened</td>' : t.solved ? `<td class="${t.wrong_moves.length || t.hints ? 'pg-ok2' : 'pg-ok'}">✓ solved</td>` : '<td class="pg-bad">✗ gave up</td>';
-      return `<tr><td>${i + 1}. ${e(p.title || '')}</td>${res}<td>${t && t.finished_at ? fmtTime(t.time_ms) : ''}</td><td>${t ? e(t.wrong_moves.join(', ')) : ''}</td><td>${t && t.hints ? t.hints : ''}</td><td>${t ? fmtDate(t.finished_at || t.started_at) : ''}</td></tr>`;
+      return `<tr><td>${i + 1}. ${e(p.title || '')}</td>${res}<td>${t && t.finished_at ? fmtTime(t.time_ms) : ''}</td><td>${t ? e(t.wrong_moves.join(', ')) : ''}</td><td>${t && t.hints ? t.hints : ''}</td><td>${t ? fmtDate(t.finished_at || t.started_at) : ''}${isLate(a, t) ? ' <span class="tag bad">late</span>' : ''}</td></tr>`;
     }).join('')}</tbody></table></div>`;
   }).join('') || '<p class="hint">No homework in this class yet.</p>';
   return h + `<p class="hint">For private coaching, make a separate class for one student: everything you assign there is only theirs.</p>`;
@@ -166,7 +213,8 @@ function progressGrid(a, pzs, att) {
     if (!t) return '<td class="pg-none">–</td>';
     if (!t.finished_at) return '<td class="pg-open" title="Opened, not finished">…</td>';
     const tip = `${t.solved ? 'Solved' : 'Not solved'} in ${fmtTime(t.time_ms)}${t.wrong_moves.length ? '; wrong: ' + t.wrong_moves.join(', ') : ''}${t.hints ? '; hints: ' + t.hints : ''}`;
-    return `<td class="${t.solved ? (t.wrong_moves.length || t.hints ? 'pg-ok2' : 'pg-ok') : 'pg-bad'}" title="${e(tip)}">${t.solved ? '✓' : '✗'} ${fmtTime(t.time_ms)}${t.wrong_moves.length ? `<small>${e(t.wrong_moves.slice(0, 3).join(' '))}</small>` : ''}</td>`;
+    const late = isLate(a, t) ? '<small class="late">late</small>' : '';
+    return `<td class="${t.solved ? (t.wrong_moves.length || t.hints ? 'pg-ok2' : 'pg-ok') : 'pg-bad'}" title="${e(tip)}${late ? '; finished after the due date' : ''}">${t.solved ? '✓' : '✗'} ${fmtTime(t.time_ms)}${t.wrong_moves.length ? `<small>${e(t.wrong_moves.slice(0, 3).join(' '))}</small>` : ''}${late}</td>`;
   };
   return `<div class="scroll"><table class="pgrid"><thead><tr><th>Student</th>${pzs.map((p, i) => `<th title="${e(p.title)}">${i + 1}</th>`).join('')}<th>Total</th></tr></thead><tbody>${ms.map((m) => {
     const mine = att.filter((t) => t.student_id === m.student_id && t.finished_at);
@@ -184,6 +232,7 @@ function draftHtml() {
   <label class="fld">Note for students (optional)<textarea name="note" maxlength="2000" rows="2">${e(d.note || '')}</textarea></label>
   <h3>Puzzles (${d.puzzles.length})</h3>
   <p class="hint">Set up a position on the board and play the solution moves into the move list (your move, the reply, your next move…). Then add it. Students must find every one of your moves.</p>
+  <p class="hint">From a book: in the Book tab, tap a diagram. It opens on the board with the book's moves after it (change them if you like), then come back here and add it. This homework stays here while you look.</p>
   <div class="row"><button class="btn small" type="button" data-a="addpos">Add the board position + moves after it</button><button class="btn small" type="button" data-a="addstudy">Add every chapter of this study</button></div>
   <div class="chapters" style="margin-top:8px">${d.puzzles.map((p, i) => `<div class="chap"><span class="i">${i + 1}</span>${e(p.title)}<span class="sub">${Math.ceil(p.solution.length / 2)} move${p.solution.length > 2 ? 's' : ''} to find</span><button class="btn small danger" type="button" data-a="rmpz" data-i="${i}">×</button></div>`).join('')}</div>
   <div class="row" style="margin-top:10px"><button class="btn primary" type="submit" ${d.puzzles.length ? '' : 'disabled'}>Assign to ${e(cs.cur.name)}</button></div></form>`;
@@ -371,6 +420,7 @@ async function onClick(ev) {
     else if (a === 'copylink') { try { await navigator.clipboard.writeText(b.dataset.link); note('Link copied.'); } catch (e) { note('Copy the link from the text above.'); } return; }
     else if (a === 'new') { cs.draft = { title: `Homework ${new Date().toLocaleDateString()}`, puzzles: [] }; cs.view = 'new'; }
     else if (a === 'back') { cs.view = 'class'; }
+    else if (a === 'xl') { exportXlsx(b.dataset.what, b.dataset.id); return; }
     else if (a === 'student') { cs.stu = b.dataset.id; cs.view = 'student'; X.$('pane-classes').scrollIntoView({ block: 'start' }); }
     else if (a === 'addpos') {
       saveDraftFields();

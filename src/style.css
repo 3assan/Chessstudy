@@ -209,3 +209,5 @@ body.solving .nav,body.solving .player,body.solving .booklink{visibility:hidden}
 .solvepanel li.cur button{text-decoration:underline}
 .solvepanel .st{font-weight:500;color:var(--muted);margin-left:6px}
 .link{background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer;text-align:left}
+.tag.bad{background:#7a2323;color:#fff}.tag.warn{background:#8a6a12;color:#fff}
+.pgrid small.late{color:#e07a5f}
