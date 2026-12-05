@@ -183,7 +183,7 @@ footer a{color:inherit}
 .cl-head{gap:8px;margin-bottom:4px}.cl-head b{margin-right:auto}
 .tag{font-size:12px;font-weight:800;padding:2px 8px;border-radius:999px;background:var(--chip);color:var(--muted)}
 .cl-form{display:grid;gap:8px}.cl-form.row{display:flex}.cl-form.row input{flex:1}
-.cl-form input[type=email],.cl-form input[type=password],.cl-form input[type=text],.cl-form input[type=datetime-local]{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:16px;min-height:44px}
+.cl-form input[type=email],.cl-form input[type=password],.cl-form input[type=text],.cl-form input[type=datetime-local],.cl-form input[type=number]{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:16px;min-height:44px}
 .cl-more{margin-top:12px}.cl-more summary{cursor:pointer;font-weight:700;color:var(--muted);min-height:36px}
 .hw{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:8px}
 .hw .row{gap:8px}.hw .row b{margin-right:auto}
@@ -209,3 +209,4 @@ body.solving .nav,body.solving .player,body.solving .booklink{visibility:hidden}
 .solvepanel li.cur button{text-decoration:underline}
 .solvepanel .st{font-weight:500;color:var(--muted);margin-left:6px}
 .link{background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer;text-align:left}
+.cl-form input[type=number]{width:7em}
