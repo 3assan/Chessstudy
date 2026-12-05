@@ -31,6 +31,11 @@ Windows and macOS.
   tools that run on your device: `check_line` (legality of a variation) and `evaluate` (Stockfish), so it
   checks every variation before writing it. Inside Claude it uses Claude directly; elsewhere it uses your
   own Anthropic API key, stored only in your browser. An answer can be added to the move's comment.
+- **Classes** (website and apps): teachers create classes, students join with a 6-letter code or a link.
+  Teachers turn any position, study chapter or book diagram into puzzle homework with a due date.
+  Students solve on the board (the app plays the replies; hints and "show solution" available).
+  Teachers see a grid per homework: solved or not, time taken (measured by the database), wrong moves tried,
+  hints used. Leaderboard with points (3 clean / 2 after a mistake / 1 with a hint), weekly points and streaks.
 - **Studies**: many studies, each with chapters; edit names and game headers; copy or download PGN. Saved in the browser (localStorage) as PGN.
 
 Keyboard: ← → move, ↑ ↓ start/end, `f` flip, `e` engine on/off.
@@ -69,6 +74,8 @@ npx serve dist     # any static server works; open http://localhost:3000
 | `src/pdfbook.js` | Opens PDFs, page text, page images, diagram reading (pdf.js, loaded on demand) |
 | `src/pagetext.js` | Text lines in reading order, with markers where diagrams stand |
 | `src/diagram.js` | Finds board frames in a page image, cuts squares, rule-aware board decoding |
+| `src/cloud.js`, `src/classroom.js`, `src/config.js` | Classes: Supabase calls, Classes tab, puzzle solving |
+| `supabase/migrations/` | Database tables and security rules for classes |
 | `src/ai.js` | Asks an AI model (Claude in the artifact, or your API key) with on-device tools |
 | `src/squarenet.js` | The square classifier (plain JavaScript forward pass) |
 | `models/squarenet.json` | Trained weights (int8) |
@@ -99,6 +106,19 @@ GPL-3.0-or-later. Built on [Stockfish](https://github.com/official-stockfish/Sto
 [chessground](https://github.com/lichess-org/chessground) (both GPL-3.0) and
 [pdf.js](https://github.com/mozilla/pdf.js) (Apache-2.0).
 Piece set: cburnett. Sample game: Morphy vs Duke Karl / Count Isouard, Paris 1858 (public domain).
+
+## Setting up classes (Supabase)
+
+1. Create a free project at [supabase.com](https://supabase.com).
+2. SQL Editor → New query → paste `supabase/migrations/0001_classroom.sql` → Run.
+3. Authentication → URL Configuration: set **Site URL** to your website address (for example
+   `https://3assan.github.io/Chessstudy/`) and add it to **Redirect URLs**.
+4. Optional, for "Continue with Google": Authentication → Providers → Google (needs a Google Cloud OAuth client).
+5. Put the project URL and the anon/publishable key in `src/config.js` (both are public by design; the
+   row-level security rules in the migration decide who can read or write what). Never put the service-role key in the app.
+
+Tests: `node test/sql/classroom.test.mjs` checks the security rules in an in-memory Postgres (PGlite);
+`node test/ui/build-test.mjs` builds the app against a fake backend for browser tests.
 
 ## Retraining the diagram model
 

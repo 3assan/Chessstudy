@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "description": "Open-source chess study app: PGN, Stockfish analysis, game review, studies",
   "scripts": {
-    "test": "node test/tree.test.mjs && node test/notation.test.mjs && node test/diagram.test.mjs",
+    "test": "node test/tree.test.mjs && node test/notation.test.mjs && node test/diagram.test.mjs && node test/sql/classroom.test.mjs",
     "build": "node build.mjs",
     "tauri": "tauri",
     "cap": "cap"
@@ -14,6 +14,7 @@
   "dependencies": {
     "@capacitor/android": "^9.1.0",
     "@capacitor/core": "^9.1.0",
+    "@supabase/supabase-js": "^2.120.0",
     "chessground": "^9.2.1",
     "chessops": "^0.15.2",
     "pdfjs-dist": "^6.5.438",
@@ -22,6 +23,7 @@
   "devDependencies": {
     "@capacitor/assets": "^4.0.0",
     "@capacitor/cli": "^9.1.0",
+    "@electric-sql/pglite": "^0.6.1",
     "@tauri-apps/cli": "^2.13.0",
     "esbuild": "^0.28.2",
     "pngjs": "^7.0.0"

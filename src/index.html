@@ -21,12 +21,14 @@
     Fianchetto
   </div>
   <button id="hdrStudy" type="button">Studies</button>
+  <button id="hdrClasses" type="button">Classes</button>
   <button id="hdrBook" type="button">Book</button>
   <button id="hdrImport" type="button">Import</button>
 </header>
 
 <main class="app">
   <section class="stage" aria-label="Board">
+    <div class="solvebar" id="solveBar" hidden></div>
     <div class="player" id="pTop"></div>
     <div class="boardrow">
       <div class="evalbar off" id="evalbar" title="Evaluation"><div class="fill"></div></div>
@@ -66,6 +68,7 @@
       <button type="button" role="tab" id="tab-study" aria-selected="false">Study</button>
       <button type="button" role="tab" id="tab-book" aria-selected="false">Book</button>
       <button type="button" role="tab" id="tab-import" aria-selected="false">Import</button>
+      <button type="button" role="tab" id="tab-classes" aria-selected="false">Classes</button>
     </div>
 
     <div class="pane" id="pane-analysis" role="tabpanel">
@@ -196,6 +199,8 @@
         <div id="bookResults"></div>
       </div>
     </div>
+
+    <div class="pane" id="pane-classes" role="tabpanel" hidden></div>
 
     <div class="pane" id="pane-import" role="tabpanel" hidden>
       <h3>Paste PGN or FEN</h3>

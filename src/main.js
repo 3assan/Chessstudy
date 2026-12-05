@@ -11,6 +11,7 @@ import { SAMPLE_PGN } from './sample.js';
 import { parseBook, LANGS } from './notation.js';
 import * as IDB from './idb.js';
 import * as AI from './ai.js';
+import * as CL from './classroom.js';
 
 const $ = (id) => document.getElementById(id);
 const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -44,6 +45,7 @@ new ResizeObserver(() => cg.redrawAll()).observe(document.querySelector('.board-
 
 function onBoardMove(orig, dest) {
   if (ed.on) return;
+  if (CL.solving()) { CL.onSolveMove(orig, dest); return; }
   const pos = T.posOf(st.cur);
   const piece = pos.board.get(squareIndex(orig));
   const lastRank = dest[1] === '8' || dest[1] === '1';
@@ -104,6 +106,7 @@ function drawAutoShapes() {
 
 // ---------------- navigation ----------------
 function setNode(n) {
+  if (CL.solving()) CL.exitSolve();
   if (ed.on) { ed.on = false; $('editor').hidden = true; cg.set({ movable: { free: false }, draggable: { deleteOnDropOff: false } }); }
   st.cur = n;
   st.lines = {};
@@ -1172,11 +1175,13 @@ function selectTab(name) {
   }
   if (name === 'study') renderStudy();
   if (name === 'book' && bk.book) showPage(bk.page);
+  if (name === 'classes') CL.shown();
   if (name === 'analysis') drawGraph();
 }
-const TABS = ['analysis', 'study', 'book', 'import'];
+const TABS = ['analysis', 'study', 'book', 'import', 'classes'];
 for (const t of TABS) $('tab-' + t).onclick = () => selectTab(t);
 $('hdrStudy').onclick = () => { selectTab('study'); document.querySelector('.side').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+$('hdrClasses').onclick = () => { selectTab('classes'); document.querySelector('.side').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 $('hdrBook').onclick = () => { selectTab('book'); document.querySelector('.side').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 $('hdrImport').onclick = () => { selectTab('import'); document.querySelector('.side').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 
@@ -1185,6 +1190,18 @@ $('hdrImport').onclick = () => { selectTab('import'); document.querySelector('.s
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && !framed && !window.Capacitor && !window.__TAURI_INTERNALS__) {
   navigator.serviceWorker.register('sw.js').catch(() => { /* offline mode unavailable */ });
 }
+
+// ---------------- classes ----------------
+CL.init({
+  $, escHtml, T, cg, st, selectTab,
+  enterSolve: () => {
+    if (st.engineOn) $('engineToggle').click();
+    selectTab('analysis');
+    document.querySelector('.stage').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  },
+  leaveSolve: () => { syncBoard(); renderEvalBar(); selectTab('classes'); },
+});
+$('solveBar').addEventListener('click', CL.solveBarClick);
 
 // ---------------- start ----------------
 (function start() {
