@@ -905,7 +905,16 @@ let pdfMod = null;
 const loadPdfMod = async () => (pdfMod = pdfMod || (await import('./pdfbook.js')));
 const bk = { book: null, name: '', page: 1, pages: null, scanned: [], result: null, symbols: {}, studyId: null };
 $('bkLang').insertAdjacentHTML('beforeend', Object.entries(LANGS).map(([k, v]) => `<option value="${k}">${escHtml(v.label)}</option>`).join(''));
-const yieldUI = () => new Promise((r) => setTimeout(r, 0));
+// Let the page draw between pages of a long job. Browsers slow timers right down in a tab you are not
+// looking at (to once a second, later once a minute), which paused book scans; a message to ourselves
+// is not slowed, so use that while the tab is hidden.
+const yieldChannel = new MessageChannel();
+const yieldWaiting = [];
+yieldChannel.port1.onmessage = () => { const r = yieldWaiting.shift(); if (r) r(); };
+const yieldUI = () => new Promise((r) => {
+  if (document.hidden) { yieldWaiting.push(r); yieldChannel.port2.postMessage(0); }
+  else setTimeout(r, 0);
+});
 
 async function openBook(file, restored = false) {
   const msg = $('bookMsg');
