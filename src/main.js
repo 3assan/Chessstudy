@@ -9,6 +9,7 @@ import * as S from './storage.js';
 import { winPct, evalText, classify, summarize, KINDS } from './review.js';
 import { SAMPLE_PGN } from './sample.js';
 import { parseBook, LANGS } from './notation.js';
+import * as IDB from './idb.js';
 
 const $ = (id) => document.getElementById(id);
 const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -713,7 +714,7 @@ const bk = { book: null, name: '', page: 1, pages: null, scanned: [], result: nu
 $('bkLang').insertAdjacentHTML('beforeend', Object.entries(LANGS).map(([k, v]) => `<option value="${k}">${escHtml(v.label)}</option>`).join(''));
 const yieldUI = () => new Promise((r) => setTimeout(r, 0));
 
-async function openBook(file) {
+async function openBook(file, restored = false) {
   const msg = $('bookMsg');
   msg.className = 'msg';
   msg.textContent = 'Opening ' + file.name + '…';
@@ -726,6 +727,8 @@ async function openBook(file) {
     return;
   }
   msg.textContent = '';
+  bk.key = `book:${file.name}:${file.size}`;
+  if (!restored) IDB.set('lastbook', { name: file.name, file }); // so a reload can reopen it
   bk.name = (bk.book.title && bk.book.title.length > 3 ? bk.book.title : file.name.replace(/\.pdf$/i, '')).trim();
   bk.pages = null; bk.result = null; bk.symbols = {}; bk.studyId = null;
   $('bookTitle').textContent = bk.name;
@@ -791,13 +794,24 @@ async function findGames() {
   for (let n = from; n <= to && !bk.stop; n++) {
     $('bookBar').style.width = Math.round(((n - from) / (to - from + 1)) * 100) + '%';
     $('bookTxt').textContent = `Reading page ${n} of ${to}` + (diagrams.length ? ` · ${diagrams.length} diagram${diagrams.length === 1 ? '' : 's'}` : '');
+    // pages already read (before a reload, or in an earlier scan) come from storage
+    const ck = `${bk.key}:p${n}:${withDiagrams ? 'd' : 't'}`;
+    const cached = await IDB.get(ck);
     let ds = [];
-    if (withDiagrams) {
-      try { ds = await m.pageDiagrams(bk.book, n); } catch (e) { console.warn("diagram reading failed on page", n, e); ds = []; }
-      for (const d of ds) { d.id = diagrams.length; d.used = null; diagrams.push(d); }
-    }
     let text = '';
-    try { text = await m.pageText(bk.book, n, ds); } catch (e) { text = ''; }
+    if (cached) {
+      ds = cached.ds;
+      for (const d of ds) { d.id = diagrams.length; d.used = null; diagrams.push(d); }
+      text = cached.text.replace(/⟦D(\d+)⟧/g, (x, k) => `⟦D${ds[+k - cached.base].id}⟧`);
+    } else {
+      if (withDiagrams) {
+        try { ds = await m.pageDiagrams(bk.book, n); } catch (e) { console.warn('diagram reading failed on page', n, e); ds = []; }
+        for (const d of ds) { d.id = diagrams.length; d.used = null; diagrams.push(d); }
+      }
+      try { text = await m.pageText(bk.book, n, ds); } catch (e) { text = ''; }
+      IDB.set(ck, { text, base: ds.length ? ds[0].id : 0, ds: ds.map((d) => ({ ...d, id: undefined })) });
+      if (n % 20 === 0) await m.freeMemory(bk.book);
+    }
     if (text.replace(/⟦D\d+⟧/g, '').replace(/\s/g, '').length < 30) scanned.push(n);
     pages.push({ page: n, text });
     await yieldUI();
@@ -895,7 +909,15 @@ $('pgNext').onclick = () => showPage(bk.page + 1);
 $('pgNum').addEventListener('change', (e) => showPage(e.target.value));
 $('btnFind').onclick = findGames;
 $('btnStopFind').onclick = () => { bk.stop = true; };
-$('bookClose').onclick = () => { bk.book = null; bk.result = null; $('bookOpen').hidden = true; $('bookEmpty').hidden = false; renderBookLink(); };
+$('bookClose').onclick = () => { bk.book = null; bk.result = null; IDB.set('lastbook', null); $('bookOpen').hidden = true; $('bookEmpty').hidden = false; $('bookReopen').hidden = true; renderBookLink(); };
+// offer to reopen the last book after a reload
+IDB.get('lastbook').then((v) => {
+  if (!v || !v.file || bk.book) return;
+  const b = $('bookReopen');
+  b.textContent = `Reopen “${v.name}”`;
+  b.hidden = false;
+  b.onclick = () => { b.hidden = true; openBook(v.file, true); };
+});
 let pageRo = null;
 pageRo = new ResizeObserver(() => { if (bk.book && !$('pane-book').hidden) { clearTimeout(pageRo.t); pageRo.t = setTimeout(() => showPage(bk.page), 200); } });
 pageRo.observe($('pageview'));

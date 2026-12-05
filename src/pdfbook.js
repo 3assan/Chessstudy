@@ -29,12 +29,9 @@ export async function openPdf(data) {
 
 /** Text of one page, with line breaks, and a ⟦Dn⟧ marker where each found diagram stands in the text. */
 export async function pageText(book, n, diagrams = []) {
-  const key = n + ':' + diagrams.map((d) => d.id).join(',');
-  if (book.text.has(key)) return book.text.get(key);
   const page = await book.doc.getPage(n);
   const out = textWithDiagrams(linesFromItems((await page.getTextContent()).items), diagrams);
   page.cleanup();
-  book.text.set(key, out);
   return out;
 }
 
@@ -52,7 +49,6 @@ async function squareNet() {
  * Ids are assigned by the caller.
  */
 export async function pageDiagrams(book, n) {
-  if (book.diagrams.has(n)) return book.diagrams.get(n);
   const page = await book.doc.getPage(n);
   const base = page.getViewport({ scale: 1 });
   const scale = 900 / base.width;
@@ -78,8 +74,10 @@ export async function pageDiagrams(book, n) {
       const [px0, py0] = vp.convertToPdfPoint(b.x, b.y);
       const [px1, py1] = vp.convertToPdfPoint(b.x + b.size, b.y + b.size);
       const tc = document.createElement('canvas');
-      tc.width = tc.height = 160;
-      tc.getContext('2d').drawImage(canvas, b.x, b.y, b.size, b.size, 0, 0, 160, 160);
+      tc.width = tc.height = 120;
+      tc.getContext('2d').drawImage(canvas, b.x, b.y, b.size, b.size, 0, 0, 120, 120);
+      const thumb = tc.toDataURL('image/jpeg', 0.75);
+      tc.width = tc.height = 0;
       out.push({
         page: n,
         x0: Math.min(px0, px1), x1: Math.max(px0, px1), y0: Math.min(py0, py1), y1: Math.max(py0, py1),
@@ -87,13 +85,18 @@ export async function pageDiagrams(book, n) {
         labels,
         conf: Math.min(...reads.map((r) => r.p)),
         placement: placementFromLabels(labels),
-        thumb: tc.toDataURL('image/png'),
+        thumb,
       });
     }
   }
+  canvas.width = canvas.height = 0; // phones keep canvas memory until it is shrunk
   page.cleanup();
-  book.diagrams.set(n, out);
   return out;
+}
+
+/** Let pdf.js drop decoded images and fonts; call now and then during a long scan. */
+export async function freeMemory(book) {
+  try { await book.doc.cleanup(); } catch (e) { /* busy: try again later */ }
 }
 
 let renderTask = null;

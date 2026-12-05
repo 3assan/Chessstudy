@@ -137,8 +137,9 @@
     <div class="pane" id="pane-book" role="tabpanel" hidden>
       <div id="bookEmpty">
         <h3>Open a chess book</h3>
+        <button class="btn primary" type="button" id="bookReopen" hidden style="margin-bottom:10px"></button>
         <div class="drop" id="bookDrop">Drop a PDF here, or <input type="file" id="bookFile" accept=".pdf,application/pdf"></div>
-        <p class="hint">The book stays on this device. Fianchetto reads the moves printed in the text, checks every one for legality, and turns each game into a chapter with the author's notes as comments.</p>
+        <p class="hint">The book stays on this device, and pages already read are remembered, so a long scan carries on where it stopped.  Fianchetto reads the moves printed in the text, checks every one for legality, and turns each game into a chapter with the author's notes as comments.</p>
         <p class="msg" id="bookMsg"></p>
       </div>
       <div id="bookOpen" hidden>
