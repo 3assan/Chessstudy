@@ -50,6 +50,7 @@ function render() {
   const p = cs.profile || { display_name: '', role: 'student' };
   h += `<div class="row cl-head"><b>${e(p.display_name || cs.session.user.email)}</b><span class="tag">${p.role === 'teacher' ? 'Teacher' : 'Student'}</span><button class="btn small" type="button" data-a="profile">Profile</button><button class="btn small" type="button" data-a="signout">Sign out</button></div>`;
   if (cs.view === 'profile' || !p.display_name) h += profileHtml(p);
+  else if (cs.view === 'student' && cs.cur && cs.data.loaded) h += studentHtml(cs.stu);
   else if (cs.view === 'class' && cs.cur) h += classHtml();
   else if (cs.view === 'new' && cs.cur) h += draftHtml();
   else h += homeHtml(p);
@@ -111,11 +112,50 @@ function classHtml() {
     return row + '</div>';
   }).join('') || '<p class="hint">No homework yet.</p>';
   // leaderboard
-  h += `<h3>Leaderboard</h3><table class="summary"><thead><tr><th>Student</th><th>Points</th><th>This week</th><th>Solved</th><th>Streak</th></tr></thead><tbody>${(d.board || []).map((r, i) => `<tr><td>${i + 1}. ${e(r.display_name || '?')}</td><td>${r.points}</td><td>${r.week_points}</td><td>${r.solved}</td><td>${r.streak ? r.streak + ' day' + (r.streak === 1 ? '' : 's') : '–'}</td></tr>`).join('') || '<tr><td colspan="5">No students yet.</td></tr>'}</tbody></table><p class="hint">3 points for a puzzle solved with no mistakes, 2 after a mistake, 1 with a hint. A streak counts days in a row with a solved puzzle.</p>`;
-  if (isTeacher()) h += `<h3>Students</h3><div class="chapters">${(d.members || []).map((m) => `<div class="chap">${e((m.profiles && m.profiles.display_name) || '?')}<span class="sub">joined ${fmtDate(m.joined_at)}</span><button class="btn small danger" type="button" data-a="kick" data-id="${m.student_id}">Remove</button></div>`).join('') || '<p class="hint">Nobody has joined yet: share the code or link.</p>'}</div>
+  h += `<h3>Leaderboard</h3><table class="summary"><thead><tr><th>Student</th><th>Points</th><th>This week</th><th>Solved</th><th>Streak</th></tr></thead><tbody>${(d.board || []).map((r, i) => `<tr><td>${i + 1}. ${isTeacher() ? nameLink(r.student_id, r.display_name) : e(r.display_name || '?')}</td><td>${r.points}</td><td>${r.week_points}</td><td>${r.solved}</td><td>${r.streak ? r.streak + ' day' + (r.streak === 1 ? '' : 's') : '–'}</td></tr>`).join('') || '<tr><td colspan="5">No students yet.</td></tr>'}</tbody></table><p class="hint">3 points for a puzzle solved with no mistakes, 2 after a mistake, 1 with a hint. A streak counts days in a row with a solved puzzle.</p>`;
+  if (isTeacher()) h += `<h3>Students</h3><p class="hint">Tap a name to see that student's full report.</p><div class="chapters">${(d.members || []).map((m) => `<div class="chap">${nameLink(m.student_id, m.profiles && m.profiles.display_name)}<span class="sub">joined ${fmtDate(m.joined_at)}</span><button class="btn small danger" type="button" data-a="kick" data-id="${m.student_id}">Remove</button></div>`).join('') || '<p class="hint">Nobody has joined yet: share the code or link.</p>'}</div>
     <div class="row" style="margin-top:10px"><button class="btn small danger" type="button" data-a="delclass">Delete class</button></div>`;
   else h += `<div class="row" style="margin-top:10px"><button class="btn small" type="button" data-a="leave">Leave class</button></div>`;
   return h;
+}
+// one student's report: every homework of this class, puzzle by puzzle
+const nameLink = (id, name) => `<button class="link" type="button" data-a="student" data-id="${X.escHtml(id)}">${X.escHtml(name || '?')}</button>`;
+function studentHtml(sid) {
+  const e = X.escHtml;
+  const d = cs.data;
+  const m = (d.members || []).find((x) => x.student_id === sid);
+  const name = (m && m.profiles && m.profiles.display_name) || (d.board || []).find((r) => r.student_id === sid)?.display_name || 'Student';
+  const b = (d.board || []).find((r) => r.student_id === sid) || {};
+  const att = (d.attempts || []).filter((t) => t.student_id === sid);
+  const done = att.filter((t) => t.finished_at);
+  const solved = done.filter((t) => t.solved);
+  const clean = solved.filter((t) => !t.wrong_moves.length && !t.hints);
+  const solvedTime = solved.reduce((s, t) => s + t.time_ms, 0);
+  const assigned = (d.assignments || []).reduce((n, a) => n + (a.assignment_puzzles || []).length, 0);
+  const last = done.reduce((x, t) => (!x || t.finished_at > x ? t.finished_at : x), null);
+  const pct = (n, of) => (of ? Math.round((100 * n) / of) + '%' : '–');
+  let h = `<div class="row" style="margin-top:6px"><button class="btn small" type="button" data-a="back">‹ ${e(cs.cur.name)}</button><b style="margin-left:4px">${e(name)}</b></div>
+  <table class="summary"><tbody>
+  <tr><td>Puzzles solved</td><td><b>${solved.length}</b> of ${assigned} assigned (${pct(solved.length, assigned)})</td></tr>
+  <tr><td>Solved first try</td><td>${clean.length} (${pct(clean.length, solved.length)} of solved)</td></tr>
+  <tr><td>Gave up / shown solution</td><td>${done.length - solved.length}</td></tr>
+  <tr><td>Average time per solved puzzle</td><td>${solved.length ? fmtTime(solvedTime / solved.length) : '–'}</td></tr>
+  <tr><td>Wrong moves · hints</td><td>${att.reduce((s, t) => s + t.wrong_moves.length, 0)} · ${att.reduce((s, t) => s + (t.hints || 0), 0)}</td></tr>
+  <tr><td>Points · this week · streak</td><td>${b.points ?? 0} · ${b.week_points ?? 0} · ${b.streak ? b.streak + ' day' + (b.streak === 1 ? '' : 's') : '–'}</td></tr>
+  <tr><td>Last active</td><td>${last ? fmtDate(last) : 'not yet'}</td></tr>
+  </tbody></table>`;
+  h += (d.assignments || []).map((a) => {
+    const pzs = (a.assignment_puzzles || []).sort((x, y) => x.position - y.position).map((ap) => ap.puzzles).filter(Boolean);
+    const mine = att.filter((t) => t.assignment_id === a.id);
+    const ok = mine.filter((t) => t.solved).length;
+    return `<div class="hw"><div class="row"><b>${e(a.title)}</b><span class="sub">${ok}/${pzs.length} solved${a.due_at ? ' · due ' + e(fmtDate(a.due_at)) : ''}</span></div>
+    <table class="pgrid"><thead><tr><th>Puzzle</th><th>Result</th><th>Time</th><th>Wrong moves</th><th>Hints</th><th>Date</th></tr></thead><tbody>${pzs.map((p, i) => {
+      const t = mine.find((x) => x.puzzle_id === p.id);
+      const res = !t ? '<td class="pg-none">not started</td>' : !t.finished_at ? '<td class="pg-open">opened</td>' : t.solved ? `<td class="${t.wrong_moves.length || t.hints ? 'pg-ok2' : 'pg-ok'}">✓ solved</td>` : '<td class="pg-bad">✗ gave up</td>';
+      return `<tr><td>${i + 1}. ${e(p.title || '')}</td>${res}<td>${t && t.finished_at ? fmtTime(t.time_ms) : ''}</td><td>${t ? e(t.wrong_moves.join(', ')) : ''}</td><td>${t && t.hints ? t.hints : ''}</td><td>${t ? fmtDate(t.finished_at || t.started_at) : ''}</td></tr>`;
+    }).join('')}</tbody></table></div>`;
+  }).join('') || '<p class="hint">No homework in this class yet.</p>';
+  return h + `<p class="hint">For private coaching, make a separate class for one student: everything you assign there is only theirs.</p>`;
 }
 function progressGrid(a, pzs, att) {
   const e = X.escHtml;
@@ -131,7 +171,7 @@ function progressGrid(a, pzs, att) {
   return `<div class="scroll"><table class="pgrid"><thead><tr><th>Student</th>${pzs.map((p, i) => `<th title="${e(p.title)}">${i + 1}</th>`).join('')}<th>Total</th></tr></thead><tbody>${ms.map((m) => {
     const mine = att.filter((t) => t.student_id === m.student_id && t.finished_at);
     const tot = mine.reduce((s, t) => s + t.time_ms, 0);
-    return `<tr><td>${e((m.profiles && m.profiles.display_name) || '?')}</td>${pzs.map((p) => cell(m.student_id, p.id)).join('')}<td>${mine.filter((t) => t.solved).length}/${pzs.length} · ${fmtTime(tot)}</td></tr>`;
+    return `<tr><td>${nameLink(m.student_id, m.profiles && m.profiles.display_name)}</td>${pzs.map((p) => cell(m.student_id, p.id)).join('')}<td>${mine.filter((t) => t.solved).length}/${pzs.length} · ${fmtTime(tot)}</td></tr>`;
   }).join('')}</tbody></table></div>`;
 }
 function draftHtml() {
@@ -331,6 +371,7 @@ async function onClick(ev) {
     else if (a === 'copylink') { try { await navigator.clipboard.writeText(b.dataset.link); note('Link copied.'); } catch (e) { note('Copy the link from the text above.'); } return; }
     else if (a === 'new') { cs.draft = { title: `Homework ${new Date().toLocaleDateString()}`, puzzles: [] }; cs.view = 'new'; }
     else if (a === 'back') { cs.view = 'class'; }
+    else if (a === 'student') { cs.stu = b.dataset.id; cs.view = 'student'; X.$('pane-classes').scrollIntoView({ block: 'start' }); }
     else if (a === 'addpos') {
       saveDraftFields();
       const n = X.st.cur;
