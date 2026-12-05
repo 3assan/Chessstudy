@@ -1194,6 +1194,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 // ---------------- classes ----------------
 CL.init({
   $, escHtml, T, cg, st, selectTab,
+  inClaude: framed && /claude/.test(document.referrer + location.hostname + (location.ancestorOrigins ? [...location.ancestorOrigins].join() : '')),
   enterSolve: () => {
     if (st.engineOn) $('engineToggle').click();
     selectTab('analysis');

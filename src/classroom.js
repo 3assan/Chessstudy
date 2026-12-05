@@ -12,7 +12,7 @@ export function init(ctx) {
   const pane = X.$('pane-classes');
   pane.addEventListener('click', onClick);
   pane.addEventListener('submit', onSubmit);
-  if (!C.configured()) return;
+  if (!C.configured() || X.inClaude) return;
   // a join link (#join-CODE) opens the Classes tab
   const m = location.hash.match(/^#join-([A-Za-z0-9]{6})$/);
   if (m) cs.pendingJoin = m[1].toUpperCase();
@@ -40,6 +40,7 @@ function render() {
   const e = X.escHtml;
   let h = cs.msg ? `<p class="msg ${cs.msg.err ? 'err' : ''}">${e(cs.msg.msg)}</p>` : '';
   if (!C.configured()) { el.innerHTML = `<h3>Classes</h3><p class="hint">Classes need the online database, which is not set up in this copy of the app. Use the website version, or see the README to connect your own Supabase project.</p>`; return; }
+  if (X.inClaude) { el.innerHTML = `<h3>Classes</h3><p class="hint">Classes need an online connection that this preview inside Claude does not allow. Open the website version to use them: <a href="https://3assan.github.io/Chessstudy/">3assan.github.io/Chessstudy</a>.</p>`; return; }
   if (!cs.session) { el.innerHTML = h + signInHtml(); return; }
   const p = cs.profile || { display_name: '', role: 'student' };
   h += `<div class="row cl-head"><b>${e(p.display_name || cs.session.user.email)}</b><span class="tag">${p.role === 'teacher' ? 'Teacher' : 'Student'}</span><button class="btn small" type="button" data-a="profile">Profile</button><button class="btn small" type="button" data-a="signout">Sign out</button></div>`;
