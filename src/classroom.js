@@ -28,10 +28,14 @@ async function refresh() {
       cs.profile = await C.myProfile();
       if (cs.pendingJoin && cs.profile) { const code = cs.pendingJoin; cs.pendingJoin = null; history.replaceState(null, '', location.pathname); await C.joinClass(code).then(() => note(`Joined the class.`)).catch((e) => note(e.message, true)); }
       cs.classes = await C.myClasses();
+      // reopen the class you had open before a reload
+      const last = (() => { try { return localStorage.getItem('fianchetto.class'); } catch (e) { return null; } })();
+      if (last && !cs.cur && cs.classes.some((c) => c.id === last)) return openClass(last);
     }
   } catch (e) { note(e.message, true); }
   render();
 }
+function rememberClass(id) { try { if (id) localStorage.setItem('fianchetto.class', id); else localStorage.removeItem('fianchetto.class'); } catch (e) { /* private mode */ } }
 function note(msg, err) {
   cs.msg = { msg, err };
   render();
@@ -241,6 +245,7 @@ function draftHtml() {
 // ---------- class data ----------
 async function openClass(id) {
   cs.cur = cs.classes.find((c) => c.id === id);
+  rememberClass(id);
   cs.view = 'class';
   cs.data = {};
   render();
@@ -415,7 +420,7 @@ async function onClick(ev) {
     if (a === 'google') await C.signInGoogle();
     else if (a === 'signout') { await C.signOut(); cs.view = 'home'; cs.cur = null; }
     else if (a === 'profile') cs.view = cs.view === 'profile' ? 'home' : 'profile';
-    else if (a === 'home') { cs.view = 'home'; cs.cur = null; cs.classes = await C.myClasses(); }
+    else if (a === 'home') { cs.view = 'home'; cs.cur = null; rememberClass(null); cs.classes = await C.myClasses(); }
     else if (a === 'open') return openClass(b.dataset.id);
     else if (a === 'copylink') { try { await navigator.clipboard.writeText(b.dataset.link); note('Link copied.'); } catch (e) { note('Copy the link from the text above.'); } return; }
     else if (a === 'new') { cs.draft = { title: `Homework ${new Date().toLocaleDateString()}`, puzzles: [] }; cs.view = 'new'; }

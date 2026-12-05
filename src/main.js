@@ -121,11 +121,25 @@ function drawAutoShapes() {
 }
 
 // ---------------- navigation ----------------
+// ---------- where you were: study, chapter, move, tab (so a reload comes back to it) ----------
+const VIEW_KEY = 'fianchetto.view';
+function saveView() {
+  clearTimeout(saveView.t);
+  saveView.t = setTimeout(() => {
+    if (!st.study || !st.tree || !st.cur) return;
+    const path = [];
+    for (let n = st.cur; n.parent; n = n.parent) path.unshift(n.parent.children.indexOf(n));
+    const tab = TABS.find((t) => !$('pane-' + t).hidden) || 'analysis';
+    try { localStorage.setItem(VIEW_KEY, JSON.stringify({ studyId: st.study.id, chIdx: st.chIdx, path, tab, scroll: Math.round(window.scrollY) })); } catch (e) { /* private mode */ }
+  }, 250);
+}
+function readView() { try { return JSON.parse(localStorage.getItem(VIEW_KEY) || 'null'); } catch (e) { return null; } }
 function setNode(n) {
   if (CL.solving()) CL.exitSolve();
   if (ed.on) { ed.on = false; $('editor').hidden = true; cg.set({ movable: { free: false }, draggable: { deleteOnDropOff: false } }); }
   st.cur = n;
   st.lines = {};
+  saveView();
   syncBoard();
   renderMoves();
   renderAnnot();
@@ -1278,6 +1292,7 @@ function selectTab(name) {
   if (name === 'book' && bk.book) showPage(bk.page);
   if (name === 'classes') CL.shown();
   if (name === 'analysis') drawGraph();
+  saveView();
 }
 const TABS = ['analysis', 'study', 'book', 'import', 'classes'];
 for (const t of TABS) $('tab-' + t).onclick = () => selectTab(t);
@@ -1311,5 +1326,15 @@ $('solvePanel').addEventListener('click', CL.solveBarClick);
   const db = st.db;
   if (!db.studies.length) db.studies.push(S.newStudy('My first study', [S.newChapter('Opera Game', SAMPLE_PGN)]));
   const cur = db.current && db.studies.find((s) => s.id === db.current.studyId);
+  const v = readView();
   openStudy(cur || db.studies[0], cur ? db.current.chIdx : 0);
+  // back to the move and tab you were on
+  if (v && st.study.id === v.studyId && st.chIdx === v.chIdx && Array.isArray(v.path)) {
+    let n = st.tree.root;
+    for (const i of v.path) { if (!n.children[i]) break; n = n.children[i]; }
+    if (n !== st.tree.root) setNode(n);
+  }
+  if (v && TABS.includes(v.tab) && v.tab !== 'analysis' && !location.hash.startsWith('#join-')) selectTab(v.tab);
+  if (v && v.scroll) requestAnimationFrame(() => window.scrollTo(0, v.scroll));
 })();
+window.addEventListener('scroll', () => saveView(), { passive: true });
