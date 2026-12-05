@@ -1367,7 +1367,10 @@ $('themeSheet').addEventListener('click', (e) => {
   const b = e.target.closest('[data-g]');
   if (!b) return;
   theme = { ...theme, [b.dataset.g]: b.dataset.v };
-  TH.save(theme); TH.apply(theme); renderThemes();
+  TH.save(theme); TH.apply(theme);
+  // only move the selection: redrawing the panel reloaded the piece pictures, which changed its height
+  // for a moment and made it jump (and lost the scroll position)
+  for (const x of $('themeSheet').querySelectorAll(`[data-g="${b.dataset.g}"]`)) x.setAttribute('aria-pressed', x === b);
   cg.redrawAll();
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('themeSheet').hidden) $('themeSheet').hidden = true; });
