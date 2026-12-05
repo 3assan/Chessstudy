@@ -39,7 +39,7 @@ Keyboard: ← → move, ↑ ↓ start/end, `f` flip, `e` engine on/off.
 
 | Platform | How |
 | --- | --- |
-| Website | **https://3assan.github.io/Chess/** (works offline after the first visit) |
+| Website | **https://3assan.github.io/Chessstudy/** (works offline after the first visit) |
 | iPhone / iPad | Open the website in Safari, Share → **Add to Home Screen** |
 | Android | Download the `.apk` from [Releases](../../releases) and open it (allow installing from your browser), or add the website to the home screen from Chrome |
 | Windows | Download the `.msi` or `-setup.exe` from [Releases](../../releases). The installer is not code-signed yet, so Windows may warn: choose *More info → Run anyway* |
