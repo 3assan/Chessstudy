@@ -105,7 +105,8 @@ select{background:var(--chip);border:1px solid var(--line);border-radius:8px;min
 .mv.cur{background:var(--felt);color:var(--felt-ink)}
 .mv .num{color:var(--muted);font-weight:500;margin-right:2px}.mv.cur .num{color:inherit;opacity:.8}
 .mv .nag{margin-left:1px;font-weight:800}
-.mv.blunder .nag,.mv.blunder .san{color:var(--accent)}.mv.mistake .nag{color:#e07a2c}.mv.inaccuracy .nag{color:var(--warn)}
+.mv.blunder .nag,.mv.blunder .san{color:#e2572f}.mv.mistake .nag,.mv.mistake .san{color:#e07a2c}.mv.inaccuracy .nag,.mv.inaccuracy .san{color:#d99a1e}
+.mv.brilliant .nag,.mv.brilliant .san{color:#1baca6}.mv.great .nag,.mv.great .san{color:#5b8bd4}
 .mv.cur .nag,.mv.cur .san{color:inherit}
 .cmt{color:var(--muted);font-size:14px;font-style:italic;margin:0 4px}
 .vars{border-left:2px solid var(--line);margin:2px 0 4px 6px;padding-left:10px;font-size:14px}
@@ -211,3 +212,8 @@ body.solving .nav,body.solving .player,body.solving .booklink{visibility:hidden}
 .link{background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer;text-align:left}
 .tag.bad{background:#7a2323;color:#fff}.tag.warn{background:#8a6a12;color:#fff}
 .pgrid small.late{color:#e07a5f}
+/* game review colours */
+.rv-dot{display:inline-grid;place-items:center;min-width:26px;height:20px;border-radius:10px;font-size:12px;font-weight:800;color:#fff;margin-right:8px;padding:0 4px}
+.rv-n{min-width:34px;padding:3px 10px;border-radius:999px;border:0;font-weight:800;color:#fff;cursor:pointer}
+.rv-0{color:var(--muted)}
+.rv-brilliant{background:#1baca6}.rv-great{background:#5b8bd4}.rv-inaccuracy{background:#d99a1e}.rv-mistake{background:#e07a2c}.rv-blunder{background:#e2572f}

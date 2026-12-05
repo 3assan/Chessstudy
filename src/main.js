@@ -6,7 +6,7 @@ import { chessgroundDests } from 'chessops/compat';
 import * as T from './tree.js';
 import { Engine } from './engine.js';
 import * as S from './storage.js';
-import { winPct, evalText, classify, summarize, KINDS } from './review.js';
+import { winPct, evalText, classify, summarize, KINDS, GOOD } from './review.js';
 import { SAMPLE_PGN } from './sample.js';
 import { parseBook, LANGS } from './notation.js';
 import * as IDB from './idb.js';
@@ -103,6 +103,11 @@ function syncBoard() {
 
 function drawAutoShapes() {
   const shapes = [];
+  const r = st.cur && st.cur.review;
+  if (r && r.kind && st.cur.uci) { // the review's mark on the square the move went to
+    const k = KINDS[r.kind];
+    shapes.push({ orig: st.cur.uci.slice(2, 4), customSvg: { html: `<circle cx="80" cy="20" r="17" fill="${k.color}" stroke="#fff" stroke-width="3"/><text x="80" y="27.5" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="800" font-size="${k.sym.length > 1 ? 19 : 22}" fill="#fff">${k.sym}</text>` } });
+  }
   if (st.engineOn) {
     const ks = Object.keys(st.lines).map(Number).sort((a, b) => a - b);
     ks.forEach((k, i) => {
@@ -259,7 +264,9 @@ function renderAnnot() {
   $('btnDelete').disabled = !isMove;
   const r = n.review;
   const best = $('best');
-  if (r && r.kind && r.best && n.parent) {
+  if (r && GOOD.includes(r.kind)) {
+    best.innerHTML = `<b style="color:${KINDS[r.kind].color}">${KINDS[r.kind].label} ${KINDS[r.kind].sym}</b> ${r.kind === 'brilliant' ? 'A sacrifice that works: the best move, giving up material.' : 'The only good move here: the others lose a lot.'}`;
+  } else if (r && r.kind && r.best && n.parent) {
     const san = T.sanOf(n.parent.fen, r.best);
     best.innerHTML = `<b>${KINDS[r.kind].label}.</b> Best was <button type="button" id="playBest">${escHtml(san)}</button> (win chance −${Math.round(r.loss)}%)`;
     $('playBest').onclick = () => { const c = T.playUci(st.tree, n.parent, r.best); if (c) { setNode(c); persist(); } };
@@ -586,6 +593,11 @@ function terminalEval(node) {
   if (pos.isEnd()) return { cp: 0, depth: 99, locked: true };
   return null;
 }
+// the best line's evaluation, plus the second-best line's (to spot moves that were the only good one)
+function evalOf(res) {
+  const L = res.lines[1], L2 = res.lines[2];
+  return { cp: L.cp, mate: L.mate, depth: L.depth, best: res.best, second: L2 ? { cp: L2.cp, mate: L2.mate } : null };
+}
 function applyReview(addNags) {
   for (const n of T.mainline(st.tree).slice(1)) {
     n.review = classify(n);
@@ -614,22 +626,21 @@ $('btnReview').onclick = async () => {
     $('reviewTxt').textContent = `Move ${Math.ceil(i / 2) || 1} of ${Math.ceil((nodes.length - 1) / 2)}`;
     const t = terminalEval(n);
     if (t) { n.eval = t; continue; }
-    if (n.eval && n.eval.best && n.eval.depth >= depth) continue;
-    const res = await engine.search(n.fen, { multipv: 1, depth });
+    if (n.eval && n.eval.best && n.eval.depth >= depth && 'second' in n.eval) continue;
+    const res = await engine.search(n.fen, { multipv: 2, depth });
     if (res.cancelled || !res.lines[1]) { if (stopped) break; continue; }
-    const L = res.lines[1];
-    n.eval = { cp: L.cp, mate: L.mate, depth: L.depth, best: res.best };
+    n.eval = evalOf(res);
   }
   // Second pass: re-check every flagged move deeper, so engine noise is not reported as an error.
   if (!stopped && st.tree === tree) {
-    const flagged = nodes.slice(1).filter((n) => { const r = classify(n); return r && r.kind; });
+    const flagged = nodes.slice(1).filter((n) => { const r = classify(n); return r && r.kind; }); // errors and great/brilliant candidates
     for (let j = 0; j < flagged.length && !stopped; j++) {
       $('reviewTxt').textContent = `Double-checking ${j + 1} of ${flagged.length}`;
       for (const n of [flagged[j].parent, flagged[j]]) {
         if (n.eval && (n.eval.locked || n.eval.depth >= depth + 4)) continue;
-        const res = await engine.search(n.fen, { multipv: 1, depth: depth + 4 });
+        const res = await engine.search(n.fen, { multipv: 2, depth: depth + 4 });
         if (res.cancelled || !res.lines[1]) break;
-        n.eval = { cp: res.lines[1].cp, mate: res.lines[1].mate, depth: res.lines[1].depth, best: res.best };
+        n.eval = evalOf(res);
       }
     }
   }
@@ -650,13 +661,26 @@ function renderReview() {
   const s = summarize(nodes);
   const h = st.tree.headers;
   const name = (c) => escHtml(((c === 'white' ? h.White : h.Black) || '?') === '?' ? (c === 'white' ? 'White' : 'Black') : c === 'white' ? h.White : h.Black);
-  const row = (label, k, cls = '') => `<tr><td>${label}</td><td class="${cls}">${s.white[k] ?? '–'}</td><td class="${cls}">${s.black[k] ?? '–'}</td></tr>`;
-  $('reviewOut').innerHTML = `<table class="summary"><thead><tr><th></th><th>${name('white')}</th><th>${name('black')}</th></tr></thead><tbody>
-    ${row('Accuracy %', 'accuracy')}${row('Inaccuracies ?!', 'inaccuracy')}${row('Mistakes ?', 'mistake')}${row('Blunders ??', 'blunder', 'b')}</tbody></table>
-    <p class="hint">Tap a move marked ?, ?! or ?? to see the better move. Tap the graph to jump.</p>`;
+  const cnt = (k, c) => (s[c][k] ? `<button type="button" class="rv-n rv-${k}" data-k="${k}" data-c="${c}" title="Go to the next one">${s[c][k]}</button>` : '<span class="rv-0">0</span>');
+  const row = (label, k) => `<tr><td><span class="rv-dot rv-${k}">${KINDS[k].sym}</span>${label}</td><td>${cnt(k, 'white')}</td><td>${cnt(k, 'black')}</td></tr>`;
+  $('reviewOut').innerHTML = `<table class="summary review"><thead><tr><th></th><th>${name('white')}</th><th>${name('black')}</th></tr></thead><tbody>
+    <tr><td>Accuracy</td><td>${s.white.accuracy ?? '–'}%</td><td>${s.black.accuracy ?? '–'}%</td></tr>
+    ${row('Brilliant', 'brilliant')}${row('Great', 'great')}${row('Inaccuracies', 'inaccuracy')}${row('Mistakes', 'mistake')}${row('Blunders', 'blunder')}</tbody></table>
+    <p class="hint">Tap a number to jump to that move (tap again for the next one). Tap the graph to jump anywhere.</p>`;
   $('graph').hidden = false;
   drawGraph();
 }
+$('reviewOut').addEventListener('click', (e) => {
+  const b = e.target.closest('.rv-n');
+  if (!b) return;
+  const list = T.mainline(st.tree).filter((n) => n.review && n.review.kind === b.dataset.k && n.review.white === (b.dataset.c === 'white'));
+  if (!list.length) return;
+  const all = T.mainline(st.tree);
+  const here = all.indexOf(st.cur);
+  const next = list.find((n) => all.indexOf(n) > here) || list[0]; // the next one after the current move, then wrap around
+  setNode(next);
+  document.querySelector('.stage').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+});
 function drawGraph() {
   const g = $('graph');
   if (g.hidden) return;
@@ -669,7 +693,7 @@ function drawGraph() {
   const pts = nodes.map((n, i) => { if (n.eval) last = winPct(n.eval); return [xs(i), H * (1 - last / 100)]; });
   const area = `M0,${H} ` + pts.map((p) => `L${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ') + ` L${W},${H} Z`;
   const ci = nodes.indexOf(st.cur);
-  const dots = nodes.map((n, i) => n.review && n.review.kind ? `<circle cx="${pts[i][0].toFixed(1)}" cy="${pts[i][1].toFixed(1)}" r="${n.review.kind === 'blunder' ? 4.5 : 3.5}" fill="${n.review.kind === 'blunder' ? '#e2572f' : n.review.kind === 'mistake' ? '#e07a2c' : '#d99a1e'}" stroke="#2b2b2b" stroke-width="1.5"/>` : '').join('');
+  const dots = nodes.map((n, i) => n.review && n.review.kind ? `<circle cx="${pts[i][0].toFixed(1)}" cy="${pts[i][1].toFixed(1)}" r="${n.review.kind === 'blunder' || n.review.kind === 'brilliant' ? 4.5 : 3.5}" fill="${KINDS[n.review.kind].color}" stroke="#2b2b2b" stroke-width="1.5"/>` : '').join('');
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   svg.innerHTML = `<path d="${area}" fill="#f4f4f0"/><line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" stroke="#8a8a8a" stroke-dasharray="3 4" stroke-width="1"/>${ci >= 0 ? `<line x1="${xs(ci)}" x2="${xs(ci)}" y1="0" y2="${H}" stroke="#2f8f4e" stroke-width="2"/>` : ''}${dots}`;
 }
