@@ -6,7 +6,8 @@ import { chessgroundDests } from 'chessops/compat';
 import * as T from './tree.js';
 import { Engine } from './engine.js';
 import * as S from './storage.js';
-import { winPct, evalText, classify, summarize, KINDS, GOOD } from './review.js';
+import { winPct, evalText, classify, summarize, KINDS, GOOD, BAD, MARKED, ORDER, badgeSvg } from './review.js';
+import * as OB from './openings.js';
 import { SAMPLE_PGN } from './sample.js';
 import { parseBook, LANGS } from './notation.js';
 import * as IDB from './idb.js';
@@ -105,8 +106,7 @@ function drawAutoShapes() {
   const shapes = [];
   const r = st.cur && st.cur.review;
   if (r && r.kind && st.cur.uci) { // the review's mark on the square the move went to
-    const k = KINDS[r.kind];
-    shapes.push({ orig: st.cur.uci.slice(2, 4), customSvg: { html: `<circle cx="80" cy="20" r="17" fill="${k.color}" stroke="#fff" stroke-width="3"/><text x="80" y="27.5" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="800" font-size="${k.sym.length > 1 ? 19 : 22}" fill="#fff">${k.sym}</text>` } });
+    shapes.push({ orig: st.cur.uci.slice(2, 4), customSvg: { html: `<g transform="translate(58,1) scale(.42)">${badgeSvg(r.kind)}</g>` } });
   }
   if (st.engineOn) {
     const ks = Object.keys(st.lines).map(Number).sort((a, b) => a - b);
@@ -181,7 +181,7 @@ function nagHtml(n) {
 function tok(n, force) {
   const cls = ['mv'];
   if (n === st.cur) cls.push('cur');
-  if (n.review && n.review.kind) cls.push(n.review.kind);
+  if (n.review && MARKED.includes(n.review.kind)) cls.push(n.review.kind);
   const num = T.moveNumber(n, force);
   return `<span class="${cls.join(' ')}" data-id="${n.id}">${num ? `<span class="num">${num.trim()}</span>` : ''}<span class="san">${escHtml(n.san)}</span>${nagHtml(n)}</span> `;
 }
@@ -264,11 +264,22 @@ function renderAnnot() {
   $('btnDelete').disabled = !isMove;
   const r = n.review;
   const best = $('best');
-  if (r && GOOD.includes(r.kind)) {
-    best.innerHTML = `<b style="color:${KINDS[r.kind].color}">${KINDS[r.kind].label} ${KINDS[r.kind].sym}</b> ${r.kind === 'brilliant' ? 'A sacrifice that works: the best move, giving up material.' : 'The only good move here: the others lose a lot.'}`;
+  const badge = (k) => `<svg class="rv-ic" viewBox="0 0 100 100" aria-hidden="true">${badgeSvg(k)}</svg>`;
+  const WHY = {
+    brilliant: 'A sacrifice that works: the best move, giving up material.',
+    great: 'The only good move here: the others lose a lot.',
+    book: r && r.opening ? escHtml(r.opening) : 'Known opening theory.',
+    best: 'The engine’s choice.',
+    excellent: 'Almost as good as the best move.',
+    good: 'A sound move, but there was a better one.',
+  };
+  if (r && r.kind && !BAD.includes(r.kind)) {
+    const san = r.best && r.kind === 'good' && n.parent ? T.sanOf(n.parent.fen, r.best) : '';
+    best.innerHTML = `${badge(r.kind)}<b style="color:${KINDS[r.kind].color}">${KINDS[r.kind].label}.</b> ${WHY[r.kind]}${san ? ` Best was <button type="button" id="playBest">${escHtml(san)}</button>.` : ''}`;
+    if (san) $('playBest').onclick = () => { const c = T.playUci(st.tree, n.parent, r.best); if (c) { setNode(c); persist(); } };
   } else if (r && r.kind && r.best && n.parent) {
     const san = T.sanOf(n.parent.fen, r.best);
-    best.innerHTML = `<b>${KINDS[r.kind].label}.</b> Best was <button type="button" id="playBest">${escHtml(san)}</button> (win chance −${Math.round(r.loss)}%)`;
+    best.innerHTML = `${badge(r.kind)}<b style="color:${KINDS[r.kind].color}">${KINDS[r.kind].label}.</b> ${r.kind === 'miss' ? 'You had a chance here. ' : ''}Best was <button type="button" id="playBest">${escHtml(san)}</button> (win chance −${Math.round(r.loss)}%)`;
     $('playBest').onclick = () => { const c = T.playUci(st.tree, n.parent, r.best); if (c) { setNode(c); persist(); } };
   } else best.textContent = '';
 }
@@ -598,10 +609,21 @@ function evalOf(res) {
   const L = res.lines[1], L2 = res.lines[2];
   return { cp: L.cp, mate: L.mate, depth: L.depth, best: res.best, second: L2 ? { cp: L2.cp, mate: L2.mate } : null };
 }
+// the opening book loads in the background; reviews made before it arrives are redone when it does
+let openingBook = null;
+OB.loadBook().then((b) => { openingBook = b; if (b && T.mainline(st.tree).some((n) => n.review)) { applyReview(false); renderReview(); renderMoves(); } });
 function applyReview(addNags) {
+  let inBook = !!openingBook && st.tree.root.fen === T.INITIAL_FEN;
+  let opening = '';
+  st.tree.opening = '';
   for (const n of T.mainline(st.tree).slice(1)) {
-    n.review = classify(n);
-    if (addNags && n.review && n.review.kind && !n.nags.some((g) => T.MOVE_NAGS.includes(g))) n.nags.push(KINDS[n.review.kind].nag);
+    const name = inBook ? OB.lookup(openingBook, n.fen) : undefined;
+    if (name === undefined) inBook = false;
+    else if (name) opening = name;
+    n.review = classify(n, inBook);
+    if (n.review && n.review.kind === 'book') { n.review.opening = opening; st.tree.opening = opening; }
+    const k = n.review && KINDS[n.review.kind];
+    if (addNags && k && k.nag && !n.nags.some((g) => T.MOVE_NAGS.includes(g))) n.nags.push(k.nag);
   }
 }
 $('btnReview').onclick = async () => {
@@ -661,11 +683,15 @@ function renderReview() {
   const s = summarize(nodes);
   const h = st.tree.headers;
   const name = (c) => escHtml(((c === 'white' ? h.White : h.Black) || '?') === '?' ? (c === 'white' ? 'White' : 'Black') : c === 'white' ? h.White : h.Black);
-  const cnt = (k, c) => (s[c][k] ? `<button type="button" class="rv-n rv-${k}" data-k="${k}" data-c="${c}" title="Go to the next one">${s[c][k]}</button>` : '<span class="rv-0">0</span>');
-  const row = (label, k) => `<tr><td><span class="rv-dot rv-${k}">${KINDS[k].sym}</span>${label}</td><td>${cnt(k, 'white')}</td><td>${cnt(k, 'black')}</td></tr>`;
-  $('reviewOut').innerHTML = `<table class="summary review"><thead><tr><th></th><th>${name('white')}</th><th>${name('black')}</th></tr></thead><tbody>
-    <tr><td>Accuracy</td><td>${s.white.accuracy ?? '–'}%</td><td>${s.black.accuracy ?? '–'}%</td></tr>
-    ${row('Brilliant', 'brilliant')}${row('Great', 'great')}${row('Inaccuracies', 'inaccuracy')}${row('Mistakes', 'mistake')}${row('Blunders', 'blunder')}</tbody></table>
+  const cnt = (k, c) => `<button type="button" class="rv-n" style="color:${KINDS[k].color}" data-k="${k}" data-c="${c}" ${s[c][k] ? 'title="Go to the next one"' : 'disabled'}>${s[c][k]}</button>`;
+  const row = (k) => `<div class="rv-row"><span class="rv-label">${KINDS[k].label}</span>${cnt(k, 'white')}<svg class="rv-ic" viewBox="0 0 100 100" aria-hidden="true">${badgeSvg(k)}</svg>${cnt(k, 'black')}</div>`;
+  const acc = (c) => (s[c].accuracy == null ? '–' : s[c].accuracy.toFixed(1));
+  $('reviewOut').innerHTML = `<div class="rv-card">
+    <div class="rv-row rv-head"><span class="rv-label"></span><b>${name('white')}</b><span></span><b>${name('black')}</b></div>
+    <div class="rv-row"><span class="rv-label">Accuracy</span><span class="rv-acc rv-w">${acc('white')}</span><span></span><span class="rv-acc rv-b">${acc('black')}</span></div>
+    ${st.tree.opening ? `<p class="rv-open"><svg class="rv-ic sm" viewBox="0 0 100 100" aria-hidden="true">${badgeSvg('book')}</svg>${escHtml(st.tree.opening)}</p>` : ''}
+    <div class="rv-sep"></div>
+    ${ORDER.map(row).join('')}</div>
     <p class="hint">Tap a number to jump to that move (tap again for the next one). Tap the graph to jump anywhere.</p>`;
   $('graph').hidden = false;
   drawGraph();
@@ -693,7 +719,7 @@ function drawGraph() {
   const pts = nodes.map((n, i) => { if (n.eval) last = winPct(n.eval); return [xs(i), H * (1 - last / 100)]; });
   const area = `M0,${H} ` + pts.map((p) => `L${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ') + ` L${W},${H} Z`;
   const ci = nodes.indexOf(st.cur);
-  const dots = nodes.map((n, i) => n.review && n.review.kind ? `<circle cx="${pts[i][0].toFixed(1)}" cy="${pts[i][1].toFixed(1)}" r="${n.review.kind === 'blunder' || n.review.kind === 'brilliant' ? 4.5 : 3.5}" fill="${KINDS[n.review.kind].color}" stroke="#2b2b2b" stroke-width="1.5"/>` : '').join('');
+  const dots = nodes.map((n, i) => n.review && MARKED.includes(n.review.kind) ? `<circle cx="${pts[i][0].toFixed(1)}" cy="${pts[i][1].toFixed(1)}" r="${n.review.kind === 'blunder' || n.review.kind === 'brilliant' ? 4.5 : 3.5}" fill="${KINDS[n.review.kind].color}" stroke="#2b2b2b" stroke-width="1.5"/>` : '').join('');
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   svg.innerHTML = `<path d="${area}" fill="#f4f4f0"/><line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" stroke="#8a8a8a" stroke-dasharray="3 4" stroke-width="1"/>${ci >= 0 ? `<line x1="${xs(ci)}" x2="${xs(ci)}" y1="0" y2="${H}" stroke="#2f8f4e" stroke-width="2"/>` : ''}${dots}`;
 }

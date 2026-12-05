@@ -6,7 +6,8 @@
     "test": "node test/tree.test.mjs && node test/notation.test.mjs && node test/diagram.test.mjs && node test/sql/classroom.test.mjs",
     "build": "node build.mjs",
     "tauri": "tauri",
-    "cap": "cap"
+    "cap": "cap",
+    "openings": "esbuild tools/make_openings.mjs --bundle --platform=node --format=esm --outfile=/tmp/make_openings.mjs --log-level=error && node /tmp/make_openings.mjs"
   },
   "keywords": [],
   "author": "",
