@@ -12,18 +12,6 @@ export function init(ctx) {
   const pane = X.$('pane-classes');
   pane.addEventListener('click', onClick);
   pane.addEventListener('submit', onSubmit);
-  pane.addEventListener('change', (ev) => {
-    const k = ev.target.dataset && ev.target.dataset.lib;
-    if (!k || !cs.libPick) return;
-    if (k === 'count') { cs.libPick.count = Math.max(1, Math.min(30, +ev.target.value || 5)); return; }
-    saveDraftFields();
-    cs.libPick[k] = k === 'band' ? +ev.target.value : ev.target.value;
-    if (k === 'theme') { // jump to the nearest level that has puzzles for this theme
-      const th = cs.lib.index.themes.find((t) => t.id === ev.target.value);
-      if (!th.bands[cs.libPick.band]) cs.libPick.band = th.bands.findIndex((n) => n > 0);
-    }
-    render();
-  });
   if (!C.configured() || X.inClaude) return;
   // a join link (#join-CODE) opens the Classes tab
   const m = location.hash.match(/^#join-([A-Za-z0-9]{6})$/);
@@ -186,51 +174,6 @@ function progressGrid(a, pzs, att) {
     return `<tr><td>${nameLink(m.student_id, m.profiles && m.profiles.display_name)}</td>${pzs.map((p) => cell(m.student_id, p.id)).join('')}<td>${mine.filter((t) => t.solved).length}/${pzs.length} · ${fmtTime(tot)}</td></tr>`;
   }).join('')}</tbody></table></div>`;
 }
-// ---------- puzzle library (Lichess puzzle database, CC0; built by tools/make_puzzles.py) ----------
-const LEVELS = ['Beginner (under 1000)', 'Club (1000–1400)', 'Intermediate (1400–1800)', 'Advanced (1800–2200)', 'Expert (2200+)'];
-async function libIndex() {
-  if (!cs.lib) {
-    cs.lib = { files: {} };
-    try { cs.lib.index = await (await fetch('puzzles/index.json')).json(); } catch (e) { cs.lib.index = null; }
-    render();
-  }
-  return cs.lib.index;
-}
-function libHtml() {
-  const e = X.escHtml;
-  if (!cs.lib) { libIndex(); return '<p class="hint">Loading the puzzle library…</p>'; }
-  const ix = cs.lib.index;
-  if (!ix || !ix.themes.length) return '<p class="hint">The puzzle library is not available in this copy of the app.</p>';
-  const L = cs.libPick || (cs.libPick = { theme: ix.themes[0].id, band: 1, count: 5 });
-  const th = ix.themes.find((t) => t.id === L.theme) || ix.themes[0];
-  return `<div class="hw"><div class="row"><b>From the puzzle library</b><span class="sub">${ix.themes.reduce((n, t) => n + t.count, 0).toLocaleString()} puzzles</span></div>
-  <div class="row" style="flex-wrap:wrap;gap:8px">
-  <label class="fld">Theme<select data-lib="theme">${ix.themes.map((t) => `<option value="${e(t.id)}" ${t.id === th.id ? 'selected' : ''}>${e(t.name)}</option>`).join('')}</select></label>
-  <label class="fld">Level<select data-lib="band">${LEVELS.map((l, i) => `<option value="${i}" ${i === L.band ? 'selected' : ''} ${th.bands[i] ? '' : 'disabled'}>${e(l)}${th.bands[i] ? '' : ' (none)'}</option>`).join('')}</select></label>
-  <label class="fld">How many<input data-lib="count" type="number" min="1" max="30" value="${L.count}"></label>
-  </div>
-  <div class="row"><button class="btn small" type="button" data-a="addlib">Add random puzzles</button></div>
-  <p class="hint">Puzzles from the free Lichess puzzle database. Students play the moves for the side to move; the app plays the replies.</p></div>`;
-}
-async function addFromLibrary() {
-  const ix = await libIndex();
-  const L = cs.libPick;
-  const th = ix.themes.find((t) => t.id === L.theme);
-  if (!cs.lib.files[th.id]) cs.lib.files[th.id] = await (await fetch(`puzzles/${th.id}.json`)).json();
-  const [lo, hi] = ix.bands[L.band];
-  const used = new Set(cs.draft.puzzles.map((p) => p.lichess).filter(Boolean));
-  const pool = cs.lib.files[th.id].filter((p) => p[3] >= lo && p[3] < hi && !used.has(p[0]));
-  let added = 0;
-  while (pool.length && added < L.count && cs.draft.puzzles.length < 100) {
-    const [id, fen, moves, rating] = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
-    const ms = moves.split(' ');
-    const r = X.T.sanPlayFen(fen, sanOf(fen, ms[0])); // the opponent's move that sets up the puzzle
-    if (!r) continue;
-    cs.draft.puzzles.push({ title: `${th.name} · ${rating}`, fen: r.fen, solution: ms.slice(1), source: `Lichess puzzle ${id}`, lichess: id });
-    added++;
-  }
-  note(added ? `Added ${added} puzzle${added === 1 ? '' : 's'}.` : 'No more puzzles for this theme and level.', !added);
-}
 function draftHtml() {
   const e = X.escHtml;
   const d = cs.draft;
@@ -242,7 +185,6 @@ function draftHtml() {
   <h3>Puzzles (${d.puzzles.length})</h3>
   <p class="hint">Set up a position on the board and play the solution moves into the move list (your move, the reply, your next move…). Then add it. Students must find every one of your moves.</p>
   <div class="row"><button class="btn small" type="button" data-a="addpos">Add the board position + moves after it</button><button class="btn small" type="button" data-a="addstudy">Add every chapter of this study</button></div>
-  ${libHtml()}
   <div class="chapters" style="margin-top:8px">${d.puzzles.map((p, i) => `<div class="chap"><span class="i">${i + 1}</span>${e(p.title)}<span class="sub">${Math.ceil(p.solution.length / 2)} move${p.solution.length > 2 ? 's' : ''} to find</span><button class="btn small danger" type="button" data-a="rmpz" data-i="${i}">×</button></div>`).join('')}</div>
   <div class="row" style="margin-top:10px"><button class="btn primary" type="submit" ${d.puzzles.length ? '' : 'disabled'}>Assign to ${e(cs.cur.name)}</button></div></form>`;
 }
@@ -445,7 +387,6 @@ async function onClick(ev) {
         if (pz && cs.draft.puzzles.length < 100) { cs.draft.puzzles.push(pz); added++; }
       }
       note(added ? `Added ${added} chapter${added === 1 ? '' : 's'}.` : 'No chapter in this study has moves to find.', !added);
-    } else if (a === 'addlib') { saveDraftFields(); await addFromLibrary(); return;
     } else if (a === 'rmpz') { saveDraftFields(); cs.draft.puzzles.splice(+b.dataset.i, 1); }
     else if (a === 'solve' || a === 'try') { const hw = cs.data.assignments.find((x) => x.id === b.dataset.id); if (hw) startSolve(hw, a === 'try'); return; }
     else if (a === 'delhw') { if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Tap again to delete'; return; } await C.deleteAssignment(b.dataset.id); return loadClass(); }

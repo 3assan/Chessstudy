@@ -132,11 +132,3 @@ node tools/pack_model.mjs model.json models/squarenet.json
 ```
 
 The model never sees a real book while training: it learns from generated squares only.
-
-### Puzzle library
-
-Teachers can add puzzles to homework from a library picked out of the free
-[Lichess puzzle database](https://database.lichess.org/#puzzles) (CC0): about 60
-well-tested puzzles for each of 33 themes and 5 levels. The **Puzzle library**
-workflow (Actions tab) builds `public/puzzles/` with `tools/make_puzzles.py`, commits it
-and redeploys the website; it also runs once a month.

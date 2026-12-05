@@ -59,7 +59,7 @@ export async function assignments(classId) {
 export async function createAssignment(classId, { title, note, due_at, puzzles }) {
   const c = await sb();
   const s = await session();
-  const made = ok(await c.from('puzzles').insert(puzzles.map((p) => ({ title: p.title, fen: p.fen, solution: p.solution, source: p.source || null, owner_id: s.user.id }))).select('id'));
+  const made = ok(await c.from('puzzles').insert(puzzles.map((p) => ({ ...p, owner_id: s.user.id }))).select('id'));
   let a = null;
   try {
     a = ok(await c.from('assignments').insert({ class_id: classId, title, note: note || null, due_at: due_at || null }).select().single());
