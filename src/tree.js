@@ -143,7 +143,8 @@ export function sanOf(fen, uci) {
 
 function readComment(node, raw) {
   const c = parseComment(raw);
-  const txt = c.text.replace(/\s+/g, ' ').trim();
+  // drop broken engine tags left in the text by an older version ([%eval #undefined,15])
+  const txt = c.text.replace(/\[%(?:eval|clk|emt)[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim();
   if (txt) node.comment = (node.comment ? node.comment + ' ' : '') + txt;
   for (const s of c.shapes) node.shapes.push({ orig: makeSquare(s.from), dest: s.from === s.to ? undefined : makeSquare(s.to), brush: s.color });
   if (c.evaluation) {
@@ -219,11 +220,15 @@ export function moveNumber(node, force) {
 }
 
 // ---------- PGN export ----------
-const esc = (s) => s.replace(/[{}]/g, '').replace(/\s+/g, ' ').trim();
+const esc = (s) => s.replace(/[{}]/g, '').replace(/\[%(?:eval|clk|emt)[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim();
 function commentFor(node, withEvals) {
   const shapes = node.shapes.filter((s) => ['green', 'red', 'yellow', 'blue'].includes(s.brush)).map((s) => ({ color: s.brush, from: parseSquare(s.orig), to: parseSquare(s.dest || s.orig) }));
   let evaluation;
-  if (withEvals && node.eval) evaluation = 'mate' in node.eval ? { mate: node.eval.mate, depth: node.eval.depth } : { pawns: node.eval.cp / 100, depth: node.eval.depth };
+  const ev = node.eval;
+  if (withEvals && ev && Number.isFinite(ev.depth)) {
+    if (Number.isFinite(ev.mate) && ev.mate !== 0) evaluation = { mate: ev.mate, depth: ev.depth };
+    else if (Number.isFinite(ev.cp)) evaluation = { pawns: ev.cp / 100, depth: ev.depth };
+  }
   const s = makeComment({ text: esc(node.comment || ''), shapes, evaluation });
   return s.trim() ? `{ ${s.trim()} }` : '';
 }
