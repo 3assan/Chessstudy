@@ -67,6 +67,27 @@ export function playUci(tree, node, uci) {
   return addChild(tree, node, pos, move);
 }
 
+/** Play a SAN move from node; returns the (new or existing) child, or null if illegal. */
+export function playSan(tree, node, san) {
+  const pos = posOf(node);
+  const move = parseSan(pos, san);
+  if (!move) return null;
+  return addChild(tree, node, pos, move);
+}
+
+/** Play SAN on a FEN; returns { fen, check, mate } or null. */
+export function sanPlayFen(fen, san) {
+  const pos = posFromFen(fen);
+  const m = parseSan(pos, san);
+  if (!m) return null;
+  const canon = makeSan(pos, m);
+  pos.play(m);
+  return { fen: makeFen(pos.toSetup()), check: pos.isCheck(), mate: pos.isCheckmate(), san: canon };
+}
+
+/** True if the SAN move is legal from node. */
+export const canPlaySan = (node, san) => !!parseSan(posOf(node), san);
+
 /** Convert a UCI line from a position into SAN strings. */
 export function uciLineToSan(fen, ucis, max = 14) {
   const pos = posFromFen(fen);

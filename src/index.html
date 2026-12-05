@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Fianchetto Chess Study</title>
 <meta name="description" content="Free, open-source chess study board: import PGN, analyse with Stockfish, review games and build studies.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%231d4630%22/%3E%3Cpath d=%22M11 25h10l-1.4-3.2c1.8-1.5 2.9-3.7 2.9-6.3 0-2.3-1-4.3-2.6-5.7l1.6-2.3-3.1.8a6.6 6.6 0 0 0-5.2 1.4c-1.7 1.4-2.7 3.4-2.7 5.8 0 2.3 1 4.3 2.6 5.8z%22 fill=%22%23eaf3ec%22/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap">
 <link rel="stylesheet" href="app.css">
@@ -16,6 +17,7 @@
     Fianchetto
   </div>
   <button id="hdrStudy" type="button">Studies</button>
+  <button id="hdrBook" type="button">Book</button>
   <button id="hdrImport" type="button">Import</button>
 </header>
 
@@ -30,6 +32,7 @@
       </div>
     </div>
     <div class="player" id="pBottom"></div>
+    <p class="booklink" id="bookLink" hidden></p>
     <div class="nav">
       <button type="button" id="navFirst" aria-label="Start"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 5v14M18 6l-7 6 7 6"/></svg></button>
       <button type="button" id="navPrev" aria-label="Previous move"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
@@ -43,6 +46,7 @@
     <div class="tabs" role="tablist">
       <button type="button" role="tab" id="tab-analysis" aria-selected="true">Analysis</button>
       <button type="button" role="tab" id="tab-study" aria-selected="false">Study</button>
+      <button type="button" role="tab" id="tab-book" aria-selected="false">Book</button>
       <button type="button" role="tab" id="tab-import" aria-selected="false">Import</button>
     </div>
 
@@ -115,6 +119,37 @@
       <p class="hint">Studies are saved in this browser on this device. Copy or download the PGN to keep a backup.</p>
     </div>
 
+    <div class="pane" id="pane-book" role="tabpanel" hidden>
+      <div id="bookEmpty">
+        <h3>Open a chess book</h3>
+        <div class="drop" id="bookDrop">Drop a PDF here, or <input type="file" id="bookFile" accept=".pdf,application/pdf"></div>
+        <p class="hint">The book stays on this device. Fianchetto reads the moves printed in the text, checks every one for legality, and turns each game into a chapter with the author's notes as comments.</p>
+        <p class="msg" id="bookMsg"></p>
+      </div>
+      <div id="bookOpen" hidden>
+        <div class="row"><b id="bookTitle" class="booktitle"></b><span class="estat" id="bookInfo"></span><button class="btn small" type="button" id="bookClose">Close</button></div>
+        <div class="pageview" id="pageview"><canvas id="pageCanvas"></canvas></div>
+        <div class="row pnav">
+          <button class="btn small" type="button" id="pgPrev" aria-label="Previous page">‹ Prev</button>
+          <label class="pgnum">Page <input type="number" id="pgNum" min="1" value="1" inputmode="numeric"> of <span id="pgCount"></span></label>
+          <button class="btn small" type="button" id="pgNext" aria-label="Next page">Next ›</button>
+        </div>
+        <div id="pageGames" class="row" style="margin-top:8px"></div>
+        <h3>Turn the games into a study</h3>
+        <div class="grid2">
+          <label>From page<input type="number" id="bkFrom" min="1" value="1" inputmode="numeric"></label>
+          <label>To page<input type="number" id="bkTo" min="1" value="1" inputmode="numeric"></label>
+          <label>Notation<select id="bkLang"><option value="auto">Auto-detect</option></select></label>
+          <label>Games<select id="bkSplit"><option value="split">One per game</option><option value="merge">One tree (openings)</option></select></label>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <button class="btn primary" type="button" id="btnFind">Find games</button>
+        </div>
+        <div class="row" id="bookProg" hidden style="margin-top:10px"><div class="progress"><i id="bookBar"></i></div><span class="estat" id="bookTxt"></span></div>
+        <div id="bookResults"></div>
+      </div>
+    </div>
+
     <div class="pane" id="pane-import" role="tabpanel" hidden>
       <h3>Paste PGN or FEN</h3>
       <textarea id="importText" rows="7" placeholder="[Event &quot;…&quot;]&#10;1. e4 e5 2. Nf3 Nc6 …&#10;&#10;or a FEN, e.g. r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3"></textarea>
@@ -135,6 +170,6 @@
   </section>
 </main>
 <footer>Fianchetto is free software under the GPL-3.0 licence. Analysis by <span id="engName">Stockfish 17.1 (lite, WebAssembly)</span>.</footer>
-<script src="app.js"></script>
+<script type="module" src="app.js"></script>
 </body>
 </html>

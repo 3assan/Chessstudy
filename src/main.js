@@ -8,6 +8,7 @@ import { Engine } from './engine.js';
 import * as S from './storage.js';
 import { winPct, evalText, classify, summarize, KINDS } from './review.js';
 import { SAMPLE_PGN } from './sample.js';
+import { parseBook, LANGS } from './notation.js';
 
 const $ = (id) => document.getElementById(id);
 const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -496,6 +497,7 @@ function openChapter(i) {
   renderReview();
   setNode(st.tree.root);
   renderStudy();
+  if (typeof renderBookLink === 'function') renderBookLink();
 }
 
 function renderStudy() {
@@ -636,17 +638,194 @@ drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.ad
 drop.addEventListener('dragleave', () => drop.classList.remove('over'));
 drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); importFiles([...e.dataTransfer.files]); });
 
+// ---------------- PDF books ----------------
+let pdfMod = null;
+const loadPdfMod = async () => (pdfMod = pdfMod || (await import('./pdfbook.js')));
+const bk = { book: null, name: '', page: 1, pages: null, scanned: [], result: null, symbols: {}, studyId: null };
+$('bkLang').insertAdjacentHTML('beforeend', Object.entries(LANGS).map(([k, v]) => `<option value="${k}">${escHtml(v.label)}</option>`).join(''));
+const yieldUI = () => new Promise((r) => setTimeout(r, 0));
+
+async function openBook(file) {
+  const msg = $('bookMsg');
+  msg.className = 'msg';
+  msg.textContent = 'Opening ' + file.name + '…';
+  try {
+    const m = await loadPdfMod();
+    bk.book = await m.openPdf(new Uint8Array(await file.arrayBuffer()));
+  } catch (e) {
+    msg.className = 'msg err';
+    msg.textContent = 'Could not open this file as a PDF' + (e && e.message ? ': ' + e.message : '.');
+    return;
+  }
+  msg.textContent = '';
+  bk.name = (bk.book.title && bk.book.title.length > 3 ? bk.book.title : file.name.replace(/\.pdf$/i, '')).trim();
+  bk.pages = null; bk.result = null; bk.symbols = {}; bk.studyId = null;
+  $('bookTitle').textContent = bk.name;
+  $('bookInfo').textContent = `${bk.book.pages} pages`;
+  $('pgCount').textContent = bk.book.pages;
+  for (const id of ['pgNum', 'bkFrom', 'bkTo']) $(id).max = bk.book.pages;
+  $('bkFrom').value = 1;
+  $('bkTo').value = bk.book.pages;
+  $('bookResults').innerHTML = '';
+  $('bookEmpty').hidden = true;
+  $('bookOpen').hidden = false;
+  await showPage(1);
+  renderBookLink();
+}
+async function showPage(n) {
+  if (!bk.book) return;
+  n = Math.max(1, Math.min(bk.book.pages, Math.round(+n) || 1));
+  bk.page = n;
+  $('pgNum').value = n;
+  $('pgPrev').disabled = n <= 1;
+  $('pgNext').disabled = n >= bk.book.pages;
+  renderPageGames();
+  if ($('pane-book').hidden) return;
+  try { await (await loadPdfMod()).renderPage(bk.book, n, $('pageCanvas')); } catch (e) { /* a page that fails to draw stays blank */ }
+}
+function renderPageGames() {
+  const el = $('pageGames');
+  if (!bk.result || !bk.result.games.length) { el.innerHTML = ''; return; }
+  const here = bk.result.games.map((g, i) => [g, i]).filter(([g]) => g.firstPage <= bk.page && g.lastPage >= bk.page);
+  el.innerHTML = here.length ? here.map(([g, i]) => `<button class="btn small" type="button" data-g="${i}">${bk.studyId ? 'Study' : 'Game'} ${i + 1}: ${escHtml(gameName(g, i))}</button>`).join('') : '';
+}
+el_on('pageGames', (e) => {
+  const b = e.target.closest('[data-g]');
+  if (b) openFoundGame(+b.dataset.g);
+});
+function el_on(id, fn) { $(id).addEventListener('click', fn); }
+function gameName(g, i) { return chapterNameFromTree(g.tree, i); }
+
+function openFoundGame(i) {
+  const s = bk.studyId && st.db.studies.find((x) => x.id === bk.studyId);
+  if (s) { if (st.study !== s) openStudy(s, i); else openChapter(i); selectTab('analysis'); document.querySelector('.stage').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+}
+
+async function findGames() {
+  if (!bk.book) return;
+  const m = await loadPdfMod();
+  let from = Math.max(1, +$('bkFrom').value || 1);
+  let to = Math.min(bk.book.pages, +$('bkTo').value || bk.book.pages);
+  if (to < from) [from, to] = [to, from];
+  $('btnFind').disabled = true;
+  $('bookProg').hidden = false;
+  const pages = [];
+  const scanned = [];
+  for (let n = from; n <= to; n++) {
+    $('bookBar').style.width = Math.round(((n - from) / (to - from + 1)) * 100) + '%';
+    $('bookTxt').textContent = `Reading page ${n} of ${to}`;
+    let text = '';
+    try { text = await m.pageText(bk.book, n); } catch (e) { text = ''; }
+    if (text.replace(/\s/g, '').length < 30) scanned.push(n);
+    pages.push({ page: n, text });
+    if (n % 4 === 0) await yieldUI();
+  }
+  $('bookTxt').textContent = 'Checking the moves…';
+  $('bookBar').style.width = '100%';
+  await yieldUI();
+  bk.pages = pages;
+  bk.scanned = scanned;
+  runParse();
+  $('bookProg').hidden = true;
+  $('btnFind').disabled = false;
+}
+function runParse() {
+  bk.result = parseBook(bk.pages, { lang: $('bkLang').value, split: $('bkSplit').value === 'split', symbols: bk.symbols });
+  bk.studyId = null;
+  renderResults();
+  renderPageGames();
+}
+const pagesList = (arr) => (arr.length > 12 ? arr.slice(0, 12).join(', ') + ` and ${arr.length - 12} more` : arr.join(', '));
+function renderResults() {
+  const r = bk.result;
+  const out = [];
+  const total = bk.pages.length;
+  out.push(`<p class="msg">Found <b>${r.games.length}</b> game${r.games.length === 1 ? '' : 's'} with <b>${r.moves}</b> legal moves in ${total} page${total === 1 ? '' : 's'}. Notation: ${escHtml(LANGS[r.lang].label)}.</p>`);
+  if (bk.scanned.length === total) out.push(`<p class="hint">These pages have no text layer: they are scanned images. Reading them needs text recognition, the next step on the roadmap.</p>`);
+  else if (bk.scanned.length) out.push(`<p class="hint">${bk.scanned.length} page${bk.scanned.length === 1 ? ' has' : 's have'} no text (pictures or scans): ${pagesList(bk.scanned)}.</p>`);
+  if (r.fragments.length) out.push(`<p class="hint">${r.fragments.length} line${r.fragments.length === 1 ? '' : 's'} start from a diagram instead of move 1 (page ${pagesList(r.fragments.map((f) => f.page))}). Those need diagram reading, coming next.</p>`);
+  if (r.unknown.length) {
+    const show = (c) => (/[^\x21-\x7E -퟿]/.test(c) ? 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0') : c);
+    const PN = { K: 'King', Q: 'Queen', R: 'Rook', B: 'Bishop', N: 'Knight' };
+    const shared = r.unknown.filter(([, , gss]) => gss === 'mixed');
+    const own = r.unknown.filter(([, , gss]) => gss !== 'mixed');
+    out.push(`<h3>Piece symbols</h3><p class="hint">This book prints the pieces with its own font, which the PDF does not name. Fianchetto worked out each piece from the legal moves${shared.length ? '; one symbol stands for every piece, so each move was solved from the position' : ''}. Correct a symbol if a game looks wrong, then read again.</p>`);
+    if (own.length) out.push(`<div class="symmap">` + own.map(([c, n, gss]) => `<span class="sym">${escHtml(show(c))}</span><select data-sym="${escHtml(c)}" aria-label="Piece for symbol"><option value="">${gss ? 'Auto: ' + PN[gss] : 'Not a piece'} (${n}×)</option>${Object.keys(PN).map((p) => `<option value="${p}"${bk.symbols[c] === p ? ' selected' : ''}>${PN[p]}</option>`).join('')}</select>`).join('') + `</div><div class="row" style="margin-top:8px"><button class="btn small" type="button" id="btnReparse">Read again</button></div>`);
+  }
+  if (r.games.length) {
+    out.push(`<div class="found">` + r.games.map((g, i) => `<button type="button" class="chap" data-gi="${i}"><span class="i">${i + 1}</span>${escHtml(gameName(g, i))}<span class="sub">p. ${g.firstPage}${g.lastPage !== g.firstPage ? '–' + g.lastPage : ''} · ${Math.ceil(T.mainline(g.tree).length / 2)} moves</span></button>`).join('') + `</div>`);
+    out.push(`<div class="row" style="margin-top:10px"><button class="btn primary" type="button" id="btnMakeStudy">Create study (${Math.min(r.games.length, 300)} chapter${r.games.length === 1 ? '' : 's'})</button></div>`);
+  } else if (!bk.scanned.length) {
+    out.push(`<p class="hint">No games starting from move 1 were found. Try another notation language, or check that the pages contain move text.</p>`);
+  }
+  $('bookResults').innerHTML = out.join('');
+}
+$('bookResults').addEventListener('change', (e) => {
+  const sel = e.target.closest('[data-sym]');
+  if (sel) { if (sel.value) bk.symbols[sel.dataset.sym] = sel.value; else delete bk.symbols[sel.dataset.sym]; }
+});
+el_on('bookResults', (e) => {
+  if (e.target.closest('#btnReparse')) { runParse(); return; }
+  if (e.target.closest('#btnMakeStudy')) { makeBookStudy(); return; }
+  const b = e.target.closest('[data-gi]');
+  if (b) { const g = bk.result.games[+b.dataset.gi]; if (bk.studyId) openFoundGame(+b.dataset.gi); else showPage(g.firstPage); }
+});
+function makeBookStudy() {
+  const games = bk.result.games.slice(0, 300);
+  flushPersist();
+  const chapters = games.map((g, i) => {
+    const h = g.tree.headers;
+    if (!h.Event || h.Event === '?') h.Event = bk.name;
+    h.BookPage = String(g.firstPage);
+    return S.newChapter(gameName(g, i), T.toPgn(g.tree));
+  });
+  const s = S.newStudy(bk.name, chapters);
+  st.db.studies.push(s);
+  bk.studyId = s.id;
+  openStudy(s, 0);
+  renderResults();
+  renderPageGames();
+  $('bookResults').insertAdjacentHTML('afterbegin', `<p class="msg"><b>Study “${escHtml(bk.name)}” created.</b> Tap a game to open it.</p>`);
+  selectTab('analysis');
+  document.querySelector('.stage').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function renderBookLink() {
+  const el = $('bookLink');
+  const p = st.tree && st.tree.headers.BookPage;
+  if (!p) { el.hidden = true; return; }
+  el.hidden = false;
+  el.innerHTML = bk.book ? `From the book, page ${escHtml(p)}. <button type="button" id="goBookPage">Show the page</button>` : `From a book, page ${escHtml(p)}. Open the PDF in the Book tab to read along.`;
+  const b = $('goBookPage');
+  if (b) b.onclick = () => { selectTab('book'); showPage(+p); document.querySelector('.side').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+}
+$('bookFile').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) openBook(f); e.target.value = ''; });
+const bdrop = $('bookDrop');
+bdrop.addEventListener('dragover', (e) => { e.preventDefault(); bdrop.classList.add('over'); });
+bdrop.addEventListener('dragleave', () => bdrop.classList.remove('over'));
+bdrop.addEventListener('drop', (e) => { e.preventDefault(); bdrop.classList.remove('over'); const f = [...e.dataTransfer.files].find((x) => /pdf$/i.test(x.type) || /\.pdf$/i.test(x.name)); if (f) openBook(f); });
+$('pgPrev').onclick = () => showPage(bk.page - 1);
+$('pgNext').onclick = () => showPage(bk.page + 1);
+$('pgNum').addEventListener('change', (e) => showPage(e.target.value));
+$('btnFind').onclick = findGames;
+$('bookClose').onclick = () => { bk.book = null; bk.result = null; $('bookOpen').hidden = true; $('bookEmpty').hidden = false; renderBookLink(); };
+let pageRo = null;
+pageRo = new ResizeObserver(() => { if (bk.book && !$('pane-book').hidden) { clearTimeout(pageRo.t); pageRo.t = setTimeout(() => showPage(bk.page), 200); } });
+pageRo.observe($('pageview'));
+
 // ---------------- tabs ----------------
 function selectTab(name) {
-  for (const t of ['analysis', 'study', 'import']) {
+  for (const t of TABS) {
     $('tab-' + t).setAttribute('aria-selected', t === name);
     $('pane-' + t).hidden = t !== name;
   }
   if (name === 'study') renderStudy();
+  if (name === 'book' && bk.book) showPage(bk.page);
   if (name === 'analysis') drawGraph();
 }
-for (const t of ['analysis', 'study', 'import']) $('tab-' + t).onclick = () => selectTab(t);
+const TABS = ['analysis', 'study', 'book', 'import'];
+for (const t of TABS) $('tab-' + t).onclick = () => selectTab(t);
 $('hdrStudy').onclick = () => { selectTab('study'); document.querySelector('.side').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+$('hdrBook').onclick = () => { selectTab('book'); document.querySelector('.side').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 $('hdrImport').onclick = () => { selectTab('import'); document.querySelector('.side').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 
 // ---------------- start ----------------
