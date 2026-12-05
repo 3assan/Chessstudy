@@ -199,3 +199,12 @@ footer a{color:inherit}
 .solvebar .row{gap:8px}.solvebar .btn{background:rgba(255,255,255,.12);color:var(--felt-ink);border-color:rgba(255,255,255,.25)}
 .solvebar .btn.primary{background:#eaf3ec;color:var(--felt)}
 .solve-status{margin:6px 0 8px;font-size:15px}.solve-status .ok{color:#9fe0b4}.solve-status .bad{color:#ffb4a1}
+/* while a student solves homework, only the puzzle is shown */
+.solvepanel{display:none;padding:14px 16px 18px}
+body.solving .solvepanel{display:block}
+body.solving .side .tabs,body.solving .side .pane{display:none!important}
+body.solving .nav,body.solving .player,body.solving .booklink{visibility:hidden}
+.solvepanel ol{padding-left:1.4em;margin:8px 0}.solvepanel li{margin:4px 0}
+.solvepanel li button{background:none;border:0;padding:4px 0;font-weight:700;text-align:left;cursor:pointer;color:inherit}
+.solvepanel li.cur button{text-decoration:underline}
+.solvepanel .st{font-weight:500;color:var(--muted);margin-left:6px}

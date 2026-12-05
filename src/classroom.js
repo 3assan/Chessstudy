@@ -31,7 +31,12 @@ async function refresh() {
   } catch (e) { note(e.message, true); }
   render();
 }
-function note(msg, err) { cs.msg = { msg, err }; render(); setTimeout(() => { if (cs.msg && cs.msg.msg === msg) { cs.msg = null; render(); } }, 6000); }
+function note(msg, err) {
+  cs.msg = { msg, err };
+  render();
+  if (cs.solve) panel();
+  if (!err) setTimeout(() => { if (cs.msg && cs.msg.msg === msg) { cs.msg = null; render(); } }, 6000); // errors stay until the next action
+}
 
 // ---------- rendering ----------
 function render() {
@@ -182,6 +187,7 @@ async function startSolve(a, preview) {
   let idx = list.findIndex((p) => !done.has(p.id));
   if (idx < 0) idx = 0;
   cs.solve = { a, list, idx, preview, done };
+  document.body.classList.add('solving');
   X.enterSolve();
   await loadPuzzle();
 }
@@ -207,9 +213,25 @@ function showPos(lastMove) {
   X.cg.setAutoShapes([]);
   X.cg.setShapes([]);
 }
+// the side panel while solving: what to do, and every puzzle of the homework
+function panel() {
+  const s = cs.solve;
+  const e = X.escHtml;
+  const el = X.$('solvePanel');
+  if (!s) { el.innerHTML = ''; return; }
+  const status = (p) => (s.done.has(p.id) ? '✓ done' : p === s.p && s.result ? (s.result.solved ? '✓ solved' : '✗') : '');
+  el.innerHTML = `<h3>${e(s.a.title)}</h3>
+  ${cs.msg && cs.msg.err ? `<p class="msg err">${e(cs.msg.msg)}</p>` : ''}
+  <p>Find the best move for <b>${s.color === 'white' ? 'White' : 'Black'}</b>: drag the piece (or tap it, then tap the square). If the puzzle has several moves, the app plays the replies.</p>
+  <p class="hint">Wrong moves bounce back and are counted. The clock started when you opened the puzzle.${s.preview ? ' Teacher preview: nothing is recorded.' : ''}</p>
+  ${s.a.note ? `<p class="hint">${e(s.a.note)}</p>` : ''}
+  <ol>${s.list.map((p, i) => `<li class="${i === s.idx ? 'cur' : ''}"><button type="button" data-s="go" data-i="${i}">${e(p.title || 'Puzzle ' + (i + 1))}</button><span class="st">${status(p)}</span></li>`).join('')}</ol>
+  <button class="btn" type="button" data-s="exit">Back to the class</button>`;
+}
 function bar() {
   const s = cs.solve;
   if (!s) return;
+  panel();
   const e = X.escHtml;
   const el = X.$('solveBar');
   const t = s.result ? s.result.time : Date.now() - s.t0;
@@ -271,12 +293,13 @@ async function finish(solved) {
     try { await C.finishPuzzle(s.a.id, s.p.id, solved, s.wrong, s.hints); s.done.add(s.p.id); } catch (e) { note(e.message, true); }
   }
 }
-function onSolveBar(act) {
+function onSolveBar(act, arg) {
   const s = cs.solve;
   if (!s) return;
   if (act === 'hint') { s.hints++; const u = s.p.solution[s.ply]; if (u) X.cg.setAutoShapes([{ orig: u.slice(0, 2), brush: 'blue' }]); bar(); }
   else if (act === 'giveup') finish(false);
   else if (act === 'next' || act === 'prev') { s.idx += act === 'next' ? 1 : -1; loadPuzzle(); }
+  else if (act === 'go') { const i = +arg; if (i !== s.idx) { s.idx = i; loadPuzzle(); } }
   else if (act === 'exit') exitSolve();
 }
 export function exitSolve() {
@@ -285,17 +308,20 @@ export function exitSolve() {
   clearInterval(s.timer);
   cs.solve = null;
   X.$('solveBar').hidden = true;
+  document.body.classList.remove('solving');
+  panel();
   X.leaveSolve();
   if (cs.cur) loadClass();
 }
 export const solving = () => !!cs.solve;
-export function solveBarClick(e) { const b = e.target.closest('[data-s]'); if (b) onSolveBar(b.dataset.s); }
+export function solveBarClick(e) { const b = e.target.closest('[data-s]'); if (b) onSolveBar(b.dataset.s, b.dataset.i); }
 
 // ---------- events ----------
 async function onClick(ev) {
   const b = ev.target.closest('[data-a]');
   if (!b) return;
   const a = b.dataset.a;
+  if (cs.msg && cs.msg.err) cs.msg = null;
   try {
     if (a === 'google') await C.signInGoogle();
     else if (a === 'signout') { await C.signOut(); cs.view = 'home'; cs.cur = null; }

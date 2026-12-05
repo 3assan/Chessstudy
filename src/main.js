@@ -41,7 +41,16 @@ const cg = Chessground($('board'), {
   highlight: { lastMove: true, check: true },
   drawable: { enabled: true, onChange: (shapes) => { if (st.cur) { st.cur.shapes = shapes.map((s) => ({ orig: s.orig, dest: s.dest, brush: s.brush })); persist(); } } },
 });
-new ResizeObserver(() => cg.redrawAll()).observe(document.querySelector('.board-wrap'));
+// chessground remembers where the board is on the page; when something above or beside it changes
+// size (the homework bar, the side panel), the board moves without resizing, so tell it to look again
+{
+  let raf = 0;
+  const relayout = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => cg.redrawAll()); };
+  const ro = new ResizeObserver(relayout);
+  ro.observe(document.querySelector('.board-wrap'));
+  ro.observe(document.querySelector('.stage'));
+  ro.observe(document.querySelector('.app'));
+}
 
 function onBoardMove(orig, dest) {
   if (ed.on) return;
@@ -1203,6 +1212,7 @@ CL.init({
   leaveSolve: () => { syncBoard(); renderEvalBar(); selectTab('classes'); },
 });
 $('solveBar').addEventListener('click', CL.solveBarClick);
+$('solvePanel').addEventListener('click', CL.solveBarClick);
 
 // ---------------- start ----------------
 (function start() {
