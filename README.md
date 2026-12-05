@@ -138,3 +138,8 @@ The model never sees a real book while training: it learns from generated square
 Game review marks opening theory as **Book** and names the opening, using the
 [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) list (CC0),
 kept in `data/openings/`. `npm run openings` rebuilds `public/openings.json` from it.
+
+### Themes
+
+The palette button in the header picks light/dark, the app colour, the board colours and one of
+eight piece sets (from Lichess; authors and licences in `public/pieces/LICENSES.md`).

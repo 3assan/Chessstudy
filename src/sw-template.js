@@ -12,7 +12,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   // the page and the app's own code: network first, so an update shows on the next reload (not the one
   // after); the big files that rarely change (engine, decoders, fonts, model): cache first
-  const big = /\.(wasm|mjs)$|\/(engine|wasm|cmaps|standard_fonts|models|icons)\//.test(new URL(req.url).pathname);
+  const big = /\.(wasm|mjs)$|\/(engine|wasm|cmaps|standard_fonts|models|icons|pieces)\//.test(new URL(req.url).pathname);
   if (req.mode === 'navigate' || !big) {
     e.respondWith(fetch(req).then((r) => { if (r.ok) { const copy = r.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); } return r; })
       .catch(() => caches.match(req).then((r) => r || (req.mode === 'navigate' ? caches.match('./') : Response.error()))));

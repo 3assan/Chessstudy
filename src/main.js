@@ -8,6 +8,7 @@ import { Engine } from './engine.js';
 import * as S from './storage.js';
 import { winPct, evalText, classify, summarize, KINDS, GOOD, BAD, MARKED, ORDER, badgeSvg, nagBadgeSvg } from './review.js';
 import * as OB from './openings.js';
+import * as TH from './themes.js';
 import { SAMPLE_PGN } from './sample.js';
 import { parseBook, LANGS } from './notation.js';
 import * as IDB from './idb.js';
@@ -1348,6 +1349,29 @@ $('solveBar').addEventListener('click', CL.solveBarClick);
 $('solvePanel').addEventListener('click', CL.solveBarClick);
 
 // ---------------- start ----------------
+// ---------- themes ----------
+let theme = TH.load();
+TH.apply(theme);
+function renderThemes() {
+  const sw = (group, id, inner, name) => `<button type="button" class="sw" data-g="${group}" data-v="${id}" aria-pressed="${theme[group] === id}">${inner}<span>${escHtml(name)}</span></button>`;
+  const pc = (set, code) => `<img alt="" src="${TH.pieceUrl(set, code)}">`;
+  $('themeBody').innerHTML = `<h3>Appearance</h3><div class="seg">${TH.APPEARANCE.map(([id, n]) => `<button type="button" data-g="appearance" data-v="${id}" aria-pressed="${theme.appearance === id}">${n}</button>`).join('')}</div>
+  <h3>App colour</h3><div class="swatches">${Object.entries(TH.APP_COLOURS).map(([id, c]) => sw('app', id, `<span class="dot" style="background:${c.felt}"></span>`, c.name)).join('')}</div>
+  <h3>Board</h3><div class="swatches">${Object.entries(TH.BOARDS).map(([id, b]) => sw('board', id, `<span class="mini" style="--l:${b.light};--d:${b.dark}"></span>`, b.name)).join('')}</div>
+  <h3>Pieces</h3><div class="swatches">${Object.entries(TH.PIECES).map(([id, n]) => sw('pieces', id, `<span class="pcs">${pc(id, 'wN')}${pc(id, 'bQ')}</span>`, n)).join('')}</div>`;
+}
+$('hdrTheme').onclick = () => { renderThemes(); $('themeSheet').hidden = false; };
+$('themeClose').onclick = () => { $('themeSheet').hidden = true; };
+$('themeSheet').addEventListener('click', (e) => {
+  if (e.target === $('themeSheet')) { $('themeSheet').hidden = true; return; }
+  const b = e.target.closest('[data-g]');
+  if (!b) return;
+  theme = { ...theme, [b.dataset.g]: b.dataset.v };
+  TH.save(theme); TH.apply(theme); renderThemes();
+  cg.redrawAll();
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('themeSheet').hidden) $('themeSheet').hidden = true; });
+
 function toast(msg) {
   const d = document.createElement('div');
   d.className = 'toast';
