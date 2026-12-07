@@ -8,7 +8,10 @@ import { parseSan, makeSanAndPlay, makeSan } from 'chessops/san';
 
 export { INITIAL_FEN };
 let uid = 0;
-const nid = () => 'n' + (++uid).toString(36);
+let idPrefix = 'n';
+/** Node ids made in a worker must not clash with the page's own. */
+export function setIdPrefix(p) { idPrefix = p; }
+const nid = () => idPrefix + (++uid).toString(36);
 
 export const NAG_SYMBOLS = {
   1: '!', 2: '?', 3: '!!', 4: '??', 5: '!?', 6: '?!', 7: '□', 10: '=', 13: '∞',

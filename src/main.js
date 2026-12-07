@@ -1186,13 +1186,32 @@ async function findGames(restoring = false) {
   bk.pages = pages;
   bk.scanned = scanned;
   saveBookMeta({ scan: { from, to: pages.length ? pages[pages.length - 1].page : to, diagrams: withDiagrams, lang: $('bkLang').value, split: $('bkSplit').value } });
-  runParse();
+  await runParse();
   renderPageMarks();
   $('bookProg').hidden = true;
   $('btnFind').disabled = false;
 }
-function runParse() {
-  bk.result = parseBook(bk.pages, { lang: $('bkLang').value, split: $('bkSplit').value === 'split', symbols: bk.symbols, diagrams: bk.diagrams || [] });
+// reading the moves runs in a worker so the page keeps answering; it falls back to the page itself
+let parseWorker = null, parseSeq = 0;
+function parseOffThread(pages, opts) {
+  try { if (!parseWorker) parseWorker = new Worker(new URL('./parse-worker.js', import.meta.url), { type: 'module' }); } catch (e) { parseWorker = false; }
+  if (!parseWorker) return Promise.resolve(parseBook(pages, opts));
+  const id = ++parseSeq;
+  return new Promise((resolve) => {
+    const done = (e) => {
+      if (e.data && e.data.id !== id) return;
+      parseWorker.removeEventListener('message', done);
+      parseWorker.removeEventListener('error', fail);
+      resolve(e.data.error ? parseBook(pages, opts) : e.data.result);
+    };
+    const fail = () => { parseWorker.removeEventListener('message', done); parseWorker = false; resolve(parseBook(pages, opts)); };
+    parseWorker.addEventListener('message', done);
+    parseWorker.addEventListener('error', fail);
+    parseWorker.postMessage({ id, pages, opts });
+  });
+}
+async function runParse() {
+  bk.result = await parseOffThread(bk.pages, { lang: $('bkLang').value, split: $('bkSplit').value === 'split', symbols: { ...bk.symbols }, diagrams: bk.diagrams || [] });
   bk.studyId = null;
   renderResults();
   renderPageGames();

@@ -8,7 +8,7 @@ import { join } from 'node:path';
 rmSync('dist', { recursive: true, force: true });
 mkdirSync('dist/engine', { recursive: true });
 await build({
-  entryPoints: { app: 'src/main.js' },
+  entryPoints: { app: 'src/main.js', 'parse-worker': 'src/parse-worker.js' },
   bundle: true, minify: true, format: 'esm', splitting: true, target: ['es2022'],
   outdir: 'dist', chunkNames: 'chunks/[name]-[hash]', loader: { '.css': 'css' }, legalComments: 'eof',
 });
